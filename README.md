@@ -14,6 +14,33 @@ export fn frame(dt: f64) {
 
 Ce programme devient un module WebAssembly de quelques centaines d'octets, compilé en quelques millisecondes par la page elle-même, et une balle qui tourne en changeant de couleur s'affiche.
 
+## Démo : collision de galaxies
+
+[`demo/galaxies.html`](demo/galaxies.html) : deux galaxies spirales qui entrent en collision, et chaque étoile attire **toutes** les autres. Avec 16 384 étoiles, cela fait 268 millions de calculs de gravité par pas.
+
+- **Un seul fichier** de 69 Ko, sans rien à installer. Il marche en double-clic, sur n'importe quel hébergement (FTP compris), sur ordinateur et sur mobile.
+- **Le calcul est en Rust compilé en WebAssembly** (`demo/galaxies/src/lib.rs`). Il utilise le SIMD (4 calculs par instruction) et tous les cœurs du processeur grâce aux Web Workers.
+- **La page s'adapte à l'appareil** : elle mesure la machine au démarrage et choisit le nombre d'étoiles.
+- **La comparaison est intégrée** : on bascule le calcul en JavaScript, ou sur un seul cœur, et le bouton **Comparer** mesure les quatre combinaisons sur l'appareil.
+
+Mesures sur un processeur à 4 cœurs (16 384 étoiles, un pas de simulation) :
+
+| Moteur | Temps par pas |
+|---|---|
+| JavaScript, 1 cœur (une page web classique) | 1 713 ms |
+| WebAssembly SIMD, 1 cœur | 290 à 346 ms |
+| WebAssembly SIMD, 4 cœurs | 81 ms |
+
+WebAssembly SIMD est donc environ 5 fois plus rapide que JavaScript sur un seul cœur, et 21 fois plus rapide une fois réparti sur les 4 cœurs. L'écart grandit avec le nombre de cœurs. Même si JavaScript utilise tous les cœurs lui aussi, WebAssembly garde l'avantage du SIMD, que JavaScript n'a pas.
+
+Le même calcul pourrait aussi tourner sur la carte graphique (WebGPU), mais WebGPU n'est pas encore disponible partout. Cette démo montre ce que WebAssembly apporte au processeur, sur n'importe quel navigateur moderne.
+
+Pour reconstruire le fichier, il faut Rust et la cible `wasm32-unknown-unknown` :
+
+```bash
+node demo/galaxies/build.mjs
+```
+
 ## Pourquoi un langage « pour agents IA » ?
 
 Un agent qui code travaille en boucle : il écrit, compile, lit les erreurs, corrige, puis vérifie. Clair raccourcit chaque étape de cette boucle.

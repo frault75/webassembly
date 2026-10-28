@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Collision de galaxies</title>
+<meta name="description" content="Deux galaxies entrent en collision : chaque étoile attire toutes les autres. Calcul en WebAssembly sur tous les cœurs, comparé en direct à JavaScript.">
+<style>
+  :root {
+    --glass: rgba(10, 12, 24, 0.66);
+    --line: rgba(255, 255, 255, 0.14);
+    --text: #f2f4ff;
+    --muted: #a3a9c7;
+    --wasm: #45d4ff;
+    --js: #ffb347;
+    --accent: #7c5cff;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--text); overflow: hidden; }
+  body { font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  .panel {
+    position: fixed;
+    background: var(--glass);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+  #hud { top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); padding: 10px 14px; pointer-events: none; max-width: calc(100vw - 24px); }
+  #title { font-size: 21px; font-weight: 700; letter-spacing: -0.01em; }
+  #load, #stats, #help { color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 2px; }
+  #stats b, #load b { color: var(--text); font-weight: 600; }
+  #help { font-size: 13px; }
+  .wasm { color: var(--wasm); }
+  .js { color: var(--js); }
+  #controls {
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(820px, calc(100vw - 24px));
+    padding: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+  }
+  .group { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  button {
+    font: inherit;
+    font-size: 14px;
+    color: var(--text);
+    background: transparent;
+    border: 0;
+    padding: 9px 12px;
+    min-height: 40px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .group button + button { border-left: 1px solid var(--line); }
+  button[aria-pressed="true"] { background: rgba(255, 255, 255, 0.16); font-weight: 600; }
+  #lang-wasm[aria-pressed="true"] { color: var(--wasm); }
+  #lang-js[aria-pressed="true"] { color: var(--js); }
+  .solo { border: 1px solid var(--line); border-radius: 10px; }
+  #compare { background: var(--accent); border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: 0.55; cursor: default; }
+  #report {
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    width: min(380px, calc(100vw - 24px));
+    padding: 14px 16px;
+    display: none;
+  }
+  #report.show { display: block; }
+  #report h2 { margin: 0 0 8px; font-size: 15px; }
+  #report table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  #report td { padding: 3px 0; }
+  #report td:last-child { text-align: right; font-weight: 600; }
+  #report .bar { height: 4px; border-radius: 2px; margin-bottom: 4px; }
+  #report p { margin: 10px 0 0; }
+  #report .close { position: absolute; top: 4px; right: 4px; min-height: 0; padding: 6px 10px; color: var(--muted); }
+  @media (max-width: 700px) {
+    #title { font-size: 17px; }
+    #help { display: none; }
+    button { padding: 8px 9px; font-size: 13px; min-height: 38px; }
+    #report { top: auto; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 150px); }
+  }
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div id="hud" class="panel">
+  <div id="title">Collision de galaxies</div>
+  <div id="load">préparation…</div>
+  <div id="stats"></div>
+  <div id="help">Chaque étoile attire toutes les autres. Glissez pour tourner, molette ou pincement pour zoomer.</div>
+</div>
+<div id="report" class="panel" role="status"></div>
+<div id="controls" class="panel">
+  <div class="group" role="group" aria-label="Langage du calcul">
+    <button id="lang-wasm" aria-pressed="true">WebAssembly</button>
+    <button id="lang-js" aria-pressed="false">JavaScript</button>
+  </div>
+  <div class="group" id="cores" role="group" aria-label="Cœurs utilisés">
+    <button id="cores-1" aria-pressed="false">1 cœur</button>
+    <button id="cores-all" aria-pressed="true">tous</button>
+  </div>
+  <div class="group" id="sizes" role="group" aria-label="Nombre d'étoiles"></div>
+  <button id="compare" class="solo">Comparer</button>
+  <button id="replay" class="solo">Rejouer</button>
+</div>
+<script>
+"use strict";
+// Built by build.mjs: both WebAssembly modules are inlined as base64, so this
+// one file works from any web host (FTP included) or straight from the disk.
+const WASM_SIMD = "/*WASM_SIMD*/";
+const WASM_SCALAR = "/*WASM_SCALAR*/";
+
+// Runs inside each Web Worker (or inline when workers are unavailable).
+// Computes the accelerations of stars start..end, in JavaScript or WebAssembly.
+function kernelWorker(scope) {
+  let wasm = null;
+  let ptr = 0;
+  let capacity = 0;
+
+  // Same arithmetic as accel() in src/lib.rs.
+  function accelJS(p, n, start, end, eps2, out) {
+    const count = end - start;
+    for (let i = start; i < end; i++) {
+      const xi = p[i], yi = p[n + i], zi = p[2 * n + i];
+      let sx = 0, sy = 0, sz = 0;
+      for (let j = 0; j < n; j++) {
+        const dx = p[j] - xi;
+        const dy = p[n + j] - yi;
+        const dz = p[2 * n + j] - zi;
+        const r2 = dx * dx + dy * dy + dz * dz + eps2;
+        const inv = p[3 * n + j] / (r2 * Math.sqrt(r2));
+        sx += dx * inv;
+        sy += dy * inv;
+        sz += dz * inv;
+      }
+      out[i - start] = sx;
+      out[count + i - start] = sy;
+      out[2 * count + i - start] = sz;
+    }
+  }
+
+  scope.onmessage = async (e) => {
+    const msg = e.data;
+    if (msg.type === "init") {
+      wasm = (await WebAssembly.instantiate(msg.module, {})).exports;
+      scope.postMessage({ type: "ready" });
+      return;
+    }
+    const { id, engine, n, start, end, eps2, pos } = msg;
+    const count = end - start;
+    const out = new Float32Array(count * 3);
+    if (engine === "wasm") {
+      if (n !== capacity) {
+        ptr = wasm.alloc(n);
+        capacity = n;
+      }
+      const f = new Float32Array(wasm.memory.buffer, ptr, n * 7);
+      f.set(pos);
+      wasm.accel(n, start, end, eps2);
+      out.set(f.subarray(4 * n + start, 4 * n + end), 0);
+      out.set(f.subarray(5 * n + start, 5 * n + end), count);
+      out.set(f.subarray(6 * n + start, 6 * n + end), 2 * count);
+    } else {
+      accelJS(pos, n, start, end, eps2, out);
+    }
+    scope.postMessage({ type: "done", id, start, count, out }, [out.buffer]);
+  };
+}
+
+(async () => {
+  const $ = (id) => document.getElementById(id);
+  const fmt = (v, digits = 0) => v.toLocaleString("fr-FR", { maximumFractionDigits: digits });
+  const SIZES = [4096, 8192, 16384, 32768];
+  const EPS2 = 0.0025;
+  const SIM_SPEED = 0.32; // simulated time per second: the same pace on every machine
+  const SCENE_LENGTH = 9.5;
+
+  if (typeof WebAssembly !== "object") {
+    $("load").textContent = "WebAssembly n'est pas disponible dans ce navigateur.";
+    return;
+  }
+
+  // ---------- WebAssembly module and workers ----------
+
+  const simdTest = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]);
+  const simd = WebAssembly.validate(simdTest);
+  const wasmName = simd ? "WebAssembly SIMD" : "WebAssembly";
+  const module = await WebAssembly.compile(Uint8Array.from(atob(simd ? WASM_SIMD : WASM_SCALAR), (c) => c.charCodeAt(0)));
+
+  function inlineWorker() {
+    const fake = { onmessage: null, postMessage: (m) => setTimeout(() => scope.onmessage({ data: m })), terminate() {} };
+    const scope = { onmessage: null, postMessage: (m) => setTimeout(() => fake.onmessage({ data: m })) };
+    kernelWorker(scope);
+    return fake;
+  }
+
+  function ready(w) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("timeout")), 5000);
+      w.onerror = (e) => { clearTimeout(timer); reject(e); };
+      w.onmessage = (e) => { if (e.data.type === "ready") { clearTimeout(timer); resolve(w); } };
+      w.postMessage({ type: "init", module });
+    });
+  }
+
+  async function createPool() {
+    const count = Math.max(1, Math.min(16, navigator.hardwareConcurrency || 4));
+    try {
+      const url = URL.createObjectURL(new Blob([`(${kernelWorker})(self);`], { type: "text/javascript" }));
+      const workers = Array.from({ length: count }, () => new Worker(url));
+      return await Promise.all(workers.map(ready));
+    } catch {
+      return [await ready(inlineWorker())];
+    }
+  }
+
+  const pool = await createPool();
+  const handlers = new Map();
+  for (const w of pool) {
+    w.onmessage = (e) => handlers.get(e.data.id)?.(e.data);
+  }
+
+  // ---------- simulation ----------
+
+  let n = 0;
+  let pos;   // x[n] y[n] z[n] m[n], sent to the workers
+  let vel;   // vx[n] vy[n] vz[n]
+  let acc;   // ax[n] ay[n] az[n]
+  let colors;
+  let scene = 0;
+  let simTime = 0;
+  let nextId = 0;
+
+  function gauss() {
+    return Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+  }
+
+  function rotation(ax, az) {
+    const [ca, sa, cz, sz] = [Math.cos(ax), Math.sin(ax), Math.cos(az), Math.sin(az)];
+    return ([x, y, z]) => {
+      const y1 = y * ca - z * sa;
+      const z1 = y * sa + z * ca;
+      return [x * cz - y1 * sz, x * sz + y1 * cz, z1];
+    };
+  }
+
+  // A disc of stars in circular orbit around a heavy core (the black hole).
+  function galaxy(first, count, center, velocity, tiltX, tiltZ, spin, inner, outer) {
+    const coreMass = 0.45;
+    const starMass = 0.55 / (count - 1);
+    const rotate = rotation(tiltX, tiltZ);
+    const radii = Array.from({ length: count - 1 }, () => 0.1 + 0.95 * Math.pow(Math.random(), 1.3)).sort((a, b) => a - b);
+    const put = (i, p, v, c, size) => {
+      pos[i] = center[0] + p[0];
+      pos[n + i] = center[1] + p[1];
+      pos[2 * n + i] = center[2] + p[2];
+      vel[i] = velocity[0] + v[0];
+      vel[n + i] = velocity[1] + v[1];
+      vel[2 * n + i] = velocity[2] + v[2];
+      colors.set([c[0], c[1], c[2], size], i * 4);
+    };
+    pos[3 * n + first] = coreMass;
+    put(first, [0, 0, 0], [0, 0, 0], [1, 0.95, 0.9], 12);
+    radii.forEach((r, k) => {
+      const i = first + 1 + k;
+      pos[3 * n + i] = starMass;
+      const enclosed = coreMass + starMass * k;
+      const speed = Math.sqrt((enclosed * r * r) / Math.pow(r * r + EPS2, 1.5)) * spin;
+      const a = Math.random() * Math.PI * 2;
+      const p = rotate([r * Math.cos(a), r * Math.sin(a), gauss() * 0.02]);
+      const v = rotate([-Math.sin(a) * speed, Math.cos(a) * speed, 0]);
+      const t = Math.min(1, r);
+      const glow = 0.75 + Math.random() * 0.5;
+      const c = inner.map((ci, j) => (ci + (outer[j] - ci) * t) * glow);
+      put(i, p, v, c, 1.1 + Math.random() * 1.1);
+    });
+  }
+
+  function newScene(size) {
+    scene++;
+    n = size;
+    simTime = 0;
+    pos = new Float32Array(n * 4);
+    vel = new Float32Array(n * 3);
+    acc = new Float32Array(n * 3);
+    colors = new Float32Array(n * 4);
+    const half = n / 2;
+    const r = () => (Math.random() - 0.5) * 2;
+    // Offset trajectories: a grazing first pass that throws long tidal tails,
+    // then the two cores fall back and merge. Spinning with the orbit (+1)
+    // makes the longest tails.
+    galaxy(0, half, [-2.6, -0.85, 0], [0.3, 0, 0], 0.35 + r() * 0.35, r() * 0.5, 1, [1, 0.92, 0.8], [0.35, 0.55, 1]);
+    galaxy(half, half, [2.6, 0.85, 0], [-0.3, 0, 0], -0.7 + r() * 0.5, 1.4 + r() * 0.8, Math.random() < 0.7 ? 1 : -1, [1, 0.85, 0.6], [1, 0.42, 0.55]);
+    // Portrait screens: the galaxies arrive from the top and the bottom instead.
+    const portrait = canvas.height > canvas.width;
+    if (portrait) {
+      for (let i = 0; i < n; i++) {
+        [pos[i], pos[n + i]] = [-pos[n + i], pos[i]];
+        [vel[i], vel[n + i]] = [-vel[n + i], vel[i]];
+      }
+    }
+    if (performance.now() - cam.lastTouch > 2500) cam.dist = portrait ? 7.6 : 5.2;
+    renderer.setColors(colors);
+    renderer.setPositions(pos);
+    for (const b of $("sizes").children) b.setAttribute("aria-pressed", String(Number(b.dataset.n) === n));
+    $("load").innerHTML = `<b>${fmt(n)}</b> étoiles · <b>${fmt((n * n) / 1e6)}</b> millions de forces par pas`;
+  }
+
+  // Splits the stars between `cores` workers; resolves with the wall time.
+  function computeAccel(engine, cores) {
+    const t0 = performance.now();
+    const used = pool.slice(0, Math.max(1, Math.min(cores, pool.length)));
+    const chunk = Math.ceil(n / used.length / 8) * 8;
+    const jobs = used.map((w, k) => {
+      const start = Math.min(n, k * chunk);
+      const end = Math.min(n, start + chunk);
+      if (start >= end) return Promise.resolve();
+      const id = nextId++;
+      const [a, size] = [acc, n]; // a scene change mid-step must not write into the new arrays
+      return new Promise((resolve) => {
+        handlers.set(id, (m) => {
+          handlers.delete(id);
+          a.set(m.out.subarray(0, m.count), m.start);
+          a.set(m.out.subarray(m.count, 2 * m.count), size + m.start);
+          a.set(m.out.subarray(2 * m.count), 2 * size + m.start);
+          resolve();
+        });
+        w.postMessage({ type: "step", id, engine, n, start, end, eps2: EPS2, pos });
+      });
+    });
+    return Promise.all(jobs).then(() => performance.now() - t0);
+  }
+
+  // Fast machines take smaller, more accurate steps; slow ones are capped at
+  // 0.015 and the galaxies visibly slow down.
+  function integrate(dt) {
+    for (let i = 0; i < n; i++) {
+      vel[i] += acc[i] * dt;
+      vel[n + i] += acc[n + i] * dt;
+      vel[2 * n + i] += acc[2 * n + i] * dt;
+      pos[i] += vel[i] * dt;
+      pos[n + i] += vel[n + i] * dt;
+      pos[2 * n + i] += vel[2 * n + i] * dt;
+    }
+    simTime += dt;
+  }
+
+  // ---------- WebGL renderer ----------
+
+  const canvas = $("sky");
+  const renderer = (() => {
+    const gl = canvas.getContext("webgl", { antialias: false, alpha: false, depth: false });
+    if (!gl) return null;
+    const shader = (type, src) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      return s;
+    };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, shader(gl.VERTEX_SHADER, `
+      attribute vec3 aPos;
+      attribute vec4 aCol;
+      uniform mat4 uMVP;
+      uniform float uScale;
+      varying vec3 vCol;
+      void main() {
+        gl_Position = uMVP * vec4(aPos, 1.0);
+        gl_PointSize = clamp(aCol.a * uScale / gl_Position.w, 1.5, 64.0);
+        vCol = aCol.rgb;
+      }`));
+    gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, `
+      precision mediump float;
+      varying vec3 vCol;
+      uniform float uGain;
+      void main() {
+        vec2 d = gl_PointCoord * 2.0 - 1.0;
+        float r2 = dot(d, d);
+        if (r2 > 1.0) discard;
+        gl_FragColor = vec4(vCol * exp(-r2 * 4.0) * uGain, 1.0);
+      }`));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+    const posBuf = gl.createBuffer();
+    const colBuf = gl.createBuffer();
+    const aPos = gl.getAttribLocation(prog, "aPos");
+    const aCol = gl.getAttribLocation(prog, "aCol");
+    const uMVP = gl.getUniformLocation(prog, "uMVP");
+    const uScale = gl.getUniformLocation(prog, "uScale");
+    const uGain = gl.getUniformLocation(prog, "uGain");
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    let xyz = new Float32Array(0);
+    let count = 0;
+    return {
+      setColors(c) {
+        count = c.length / 4;
+        gl.bindBuffer(gl.ARRAY_BUFFER, colBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, c, gl.STATIC_DRAW);
+        xyz = new Float32Array(count * 3);
+        gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, xyz.byteLength, gl.DYNAMIC_DRAW);
+      },
+      setPositions(p) {
+        const m = p.length / 4;
+        for (let i = 0; i < count; i++) {
+          xyz[i * 3] = p[i];
+          xyz[i * 3 + 1] = p[m + i];
+          xyz[i * 3 + 2] = p[2 * m + i];
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, xyz);
+      },
+      draw(mvp) {
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.clearColor(0, 0, 0.012, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.uniformMatrix4fv(uMVP, false, mvp);
+        gl.uniform1f(uScale, canvas.height * 0.017);
+        gl.uniform1f(uGain, Math.min(1.6, Math.max(0.4, 0.95 * Math.sqrt(8192 / count))));
+        gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+        gl.enableVertexAttribArray(aPos);
+        gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, colBuf);
+        gl.enableVertexAttribArray(aCol);
+        gl.vertexAttribPointer(aCol, 4, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.POINTS, 0, count);
+      },
+    };
+  })();
+  if (!renderer) {
+    $("load").textContent = "WebGL n'est pas disponible dans ce navigateur.";
+    return;
+  }
+
+  // ---------- camera ----------
+
+  const cam = { yaw: 0.35, pitch: 0.55, dist: 5.2, lastTouch: -1e9 };
+  function mvp() {
+    const aspect = canvas.width / canvas.height;
+    const fov = aspect < 1 ? 1.0 : 0.75;
+    const f = 1 / Math.tan(fov / 2);
+    const [near, far] = [0.05, 200];
+    const nf = 1 / (near - far);
+    const P = [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0];
+    const cp = Math.cos(cam.pitch);
+    const e = [cam.dist * cp * Math.sin(cam.yaw), cam.dist * Math.sin(cam.pitch), cam.dist * cp * Math.cos(cam.yaw)];
+    let [zx, zy, zz] = e;
+    let l = Math.hypot(zx, zy, zz);
+    zx /= l; zy /= l; zz /= l;
+    let [xx, xy, xz] = [zz, 0, -zx];
+    l = Math.hypot(xx, xy, xz);
+    xx /= l; xy /= l; xz /= l;
+    const [yx, yy, yz] = [zy * xz - zz * xy, zz * xx - zx * xz, zx * xy - zy * xx];
+    const V = [xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0,
+      -(xx * e[0] + xy * e[1] + xz * e[2]), -(yx * e[0] + yy * e[1] + yz * e[2]), -(zx * e[0] + zy * e[1] + zz * e[2]), 1];
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+      let s = 0;
+      for (let k = 0; k < 4; k++) s += P[k * 4 + r] * V[c * 4 + k];
+      out[c * 4 + r] = s;
+    }
+    return out;
+  }
+
+  const pointers = new Map();
+  let pinch = 0;
+  canvas.addEventListener("pointerdown", (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    cam.lastTouch = performance.now();
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    const prev = pointers.get(e.pointerId);
+    if (!prev) return;
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    cam.lastTouch = performance.now();
+    if (pointers.size === 1) {
+      cam.yaw -= (e.clientX - prev[0]) * 0.006;
+      cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch + (e.clientY - prev[1]) * 0.006));
+    } else if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinch) cam.dist = Math.max(1.5, Math.min(30, cam.dist * (pinch / d)));
+      pinch = d;
+    }
+  });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    canvas.addEventListener(type, (e) => {
+      pointers.delete(e.pointerId);
+      pinch = 0;
+    });
+  }
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    cam.dist = Math.max(1.5, Math.min(30, cam.dist * Math.exp(e.deltaY * 0.001)));
+  }, { passive: false });
+
+  function resize() {
+    const scale = Math.min(devicePixelRatio || 1, 2);
+    canvas.width = Math.round(innerWidth * scale);
+    canvas.height = Math.round(innerHeight * scale);
+  }
+  addEventListener("resize", resize);
+  resize();
+
+  // ---------- controls ----------
+
+  let engine = "wasm";
+  let cores = pool.length;
+  let comparing = null;
+  let stepMs = 0;
+  let stepRate = 0;
+  let lastStepAt = 0;
+
+  const label = (e, c) => `<span class="${e}">${e === "wasm" ? wasmName : "JavaScript"}</span> · ${c} cœur${c > 1 ? "s" : ""}`;
+  function setEngine(e, c) {
+    engine = e;
+    cores = c;
+    $("lang-wasm").setAttribute("aria-pressed", String(e === "wasm"));
+    $("lang-js").setAttribute("aria-pressed", String(e === "js"));
+    $("cores-1").setAttribute("aria-pressed", String(c === 1));
+    $("cores-all").setAttribute("aria-pressed", String(c > 1));
+  }
+  $("lang-wasm").textContent = wasmName;
+  $("cores-all").textContent = `${pool.length} cœurs`;
+  if (pool.length === 1) $("cores").style.display = "none";
+  $("lang-wasm").onclick = () => !comparing && setEngine("wasm", cores);
+  $("lang-js").onclick = () => !comparing && setEngine("js", cores);
+  $("cores-1").onclick = () => !comparing && setEngine(engine, 1);
+  $("cores-all").onclick = () => !comparing && setEngine(engine, pool.length);
+  for (const s of SIZES) {
+    const b = document.createElement("button");
+    b.textContent = `${s / 1024} k`;
+    b.dataset.n = s;
+    b.onclick = () => !comparing && newScene(s);
+    $("sizes").append(b);
+  }
+  $("replay").onclick = () => newScene(n);
+  $("compare").onclick = () => {
+    if (comparing) return;
+    const all = pool.length;
+    const configs = [["wasm", all], ["wasm", 1], ["js", all], ["js", 1]].filter(([, c], i) => all > 1 || i % 2 === 0);
+    comparing = { configs, index: 0, times: [], started: 0, results: [], restore: [engine, cores] };
+    $("compare").disabled = true;
+    $("report").classList.remove("show");
+  };
+
+  function showReport(results) {
+    const slowest = Math.max(...results.map((r) => r.ms));
+    const rows = results.map((r) => `
+      <tr><td>${label(r.engine, r.cores)}</td><td>${fmt(r.ms)} ms</td></tr>
+      <tr><td colspan="2"><div class="bar" style="width:${Math.max(2, (100 * r.ms) / slowest)}%;background:var(--${r.engine})"></div></td></tr>`).join("");
+    const best = results[0].ms;
+    const classic = results.find((r) => r.engine === "js" && r.cores === 1) ?? results[results.length - 1];
+    $("report").innerHTML = `
+      <button class="close" aria-label="Fermer">✕</button>
+      <h2>Temps de calcul d'un pas, ${fmt(n)} étoiles</h2>
+      <table>${rows}</table>
+      <p>Sur cet appareil, <b class="wasm">${wasmName}</b> calcule <b>${fmt(classic.ms / best, 1)}× plus vite</b> qu'une page JavaScript classique (1 cœur).</p>`;
+    $("report").querySelector(".close").onclick = () => $("report").classList.remove("show");
+    $("report").classList.add("show");
+  }
+
+  // One physics step per animation frame at most; the camera stays smooth
+  // even when a step takes a second.
+  const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
+  async function physics() {
+    for (;;) {
+      if (comparing) {
+        const c = comparing;
+        const [e, k] = c.configs[c.index];
+        setEngine(e, k);
+        if (!c.started) c.started = performance.now();
+      }
+      const id = scene;
+      const ms = await computeAccel(engine, cores);
+      if (id !== scene) continue;
+      const now0 = performance.now();
+      integrate(Math.max(0.004, Math.min(0.015, lastStepAt ? ((now0 - lastStepAt) / 1000) * SIM_SPEED : 0.01)));
+      renderer.setPositions(pos);
+      const now = performance.now();
+      stepMs = stepMs ? stepMs * 0.8 + ms * 0.2 : ms;
+      if (lastStepAt) stepRate = stepRate ? stepRate * 0.8 + (1000 / (now - lastStepAt)) * 0.2 : 1000 / (now - lastStepAt);
+      lastStepAt = now;
+      if (comparing) {
+        const c = comparing;
+        c.times.push(ms);
+        const elapsed = now - c.started;
+        if ((c.times.length >= 4 && elapsed > 1500) || elapsed > 6000) {
+          const sorted = c.times.slice(1).sort((a, b) => a - b);
+          const med = sorted.length ? sorted[sorted.length >> 1] : c.times[0];
+          c.results.push({ engine: c.configs[c.index][0], cores: c.configs[c.index][1], ms: med });
+          c.index++;
+          c.times = [];
+          c.started = 0;
+          if (c.index === c.configs.length) {
+            showReport(c.results);
+            setEngine(...c.restore);
+            comparing = null;
+            $("compare").disabled = false;
+          }
+        }
+      }
+      if (simTime > SCENE_LENGTH) newScene(n);
+      await nextFrame();
+    }
+  }
+
+  function draw(now) {
+    if (now - cam.lastTouch > 2500 && !pointers.size) cam.yaw += 0.0012;
+    renderer.draw(mvp());
+    const status = comparing ? ` · <b>mesure ${comparing.index + 1}/${comparing.configs.length}…</b>` : "";
+    $("stats").innerHTML = `${label(engine, cores)} · <b>${fmt(stepRate, stepRate < 10 ? 1 : 0)}</b> pas/s · <b>${fmt(stepMs)}</b> ms par pas${status}`;
+    requestAnimationFrame(draw);
+  }
+
+  // Pick the largest scene this device computes in about 40 ms per step.
+  newScene(8192);
+  $("stats").textContent = "calibrage pour cet appareil…";
+  await computeAccel("wasm", pool.length);
+  const t = await computeAccel("wasm", pool.length);
+  const fit = SIZES.filter((s) => t * (s / 8192) ** 2 <= 40);
+  newScene(fit.length ? fit[fit.length - 1] : SIZES[0]);
+  requestAnimationFrame(draw);
+  physics();
+})();
+</script>
+</body>
+</html>
