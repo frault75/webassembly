@@ -1,0 +1,12 @@
+// Bonjour ! Le plus petit programme Clair qui dessine quelque chose.
+// `export fn main()` est appelée une seule fois, au démarrage.
+
+export fn main() {
+  draw.clear(0x1d2b53);
+  draw.text("Bonjour, WebAssembly !", 40, 40, 32, color.WHITE);
+  draw.rect(40, 110, 200, 120, color.ORANGE);
+  draw.circle(400, 170, 60, color.CYAN);
+  draw.line(40, 280, 600, 280, 4, color.PINK);
+  io.print("Bonjour depuis Clair");
+  io.print(6 * 7);
+}

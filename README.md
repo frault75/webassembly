@@ -1,0 +1,100 @@
+# Clair
+
+**Un petit langage de programmation pensé pour être écrit par des agents IA (comme Claude Code), compilé en WebAssembly directement dans le navigateur.**
+
+```
+var t = 0.0;
+
+export fn frame(dt: f64) {
+  t += dt;
+  draw.clear(color.BLACK);
+  draw.circle(320 + 200 * math.cos(t), 240, 30, color.hsv(t * 60, 0.8, 1));
+}
+```
+
+Ce programme devient un module WebAssembly de quelques centaines d'octets, compilé en quelques millisecondes par la page elle-même, et une balle qui tourne en changeant de couleur s'affiche.
+
+## Pourquoi un langage « pour agents IA » ?
+
+Un agent qui code travaille en boucle : il écrit, compile, lit les erreurs, corrige, puis vérifie. Clair raccourcit chaque étape de cette boucle.
+
+- **Syntaxe familière, une seule façon de faire.** La syntaxe ressemble à Rust ou TypeScript, que les modèles connaissent bien. Il n'y a pas de variantes de style à choisir.
+- **Rien d'implicite.** Pas de conversion silencieuse entre entiers et flottants. Les accolades et les `;` sont obligatoires. Mélanger `&&` et `||` sans parenthèses est refusé. Les pièges de priorité d'opérateurs ne peuvent pas arriver.
+- **Des erreurs qui donnent la solution.** Chaque erreur a un code, une ligne, une colonne et, presque toujours, le correctif exact. Les réflexes venus d'autres langages (`x++`, `===`, `for (;;)`, `function`, `const`…) reçoivent la traduction en Clair. Avec `--json`, le tout est lisible par une machine.
+- **Des tests dans le langage.** Les blocs `test "..." { assert_eq(...); }` s'exécutent sans navigateur.
+- **L'agent peut voir ce qu'il a dessiné.** `clair render` exécute le programme sans navigateur et enregistre le canevas en PNG. Claude Code peut ouvrir cette image et vérifier son travail.
+- **Reproductible.** En mode headless, le hasard est initialisé avec une graine fixe et l'horloge est virtuelle : même code, même résultat, même image.
+- **Les erreurs d'exécution pointent vers la source.** Un indice hors limites, une division par zéro, une récursion infinie ou une boucle sans fin sont rapportés avec la ligne et la chaîne d'appels, au lieu d'un plantage WebAssembly opaque.
+- **Toute la référence tient sur une page.** L'agent la lit une fois avant d'écrire : [LANGUAGE.md](LANGUAGE.md).
+
+## Essayer
+
+Aucune dépendance, juste Node 18 ou plus récent.
+
+```bash
+npm run serve
+```
+
+Ouvrez ensuite http://localhost:8080/ pour accéder au bac à sable : éditeur, exemples (balles, spirale, jeu de la vie, serpent), recompilation pendant la frappe, bouton Tests, téléchargement du `.wasm` et lien de partage.
+
+## Mettre un programme Clair dans n'importe quelle page
+
+```html
+<script type="module" src="clair.js"></script>
+<script type="text/clair">
+  export fn main() {
+    draw.clear(0x1d2b53);
+    draw.text("Bonjour !", 40, 40, 32, color.WHITE);
+  }
+</script>
+```
+
+Chaque balise `<script type="text/clair">` (dans la page, ou avec `src="fichier.clair"`) est compilée en WebAssembly et affichée dans un canevas. Voir [examples/embed.html](examples/embed.html).
+
+## En ligne de commande (ce qu'utilise un agent)
+
+```bash
+node cli/clair.js check examples/serpent.clair --json
+```
+
+```bash
+node cli/clair.js test examples/vie.clair
+```
+
+```bash
+node cli/clair.js render examples/spirale.clair -o spirale.png --frames 60
+```
+
+```bash
+node cli/clair.js explain E0201
+```
+
+```bash
+node cli/clair.js api
+```
+
+Les autres commandes sont `run` (exécute et affiche les `io.print`) et `build` (écrit le `.wasm`).
+
+## Comment c'est fait
+
+Tout est en JavaScript, sans dépendance, et le même code tourne dans le navigateur et dans Node :
+
+| Fichier | Rôle |
+|---|---|
+| `src/lexer.js`, `src/parser.js` | texte → arbre syntaxique, avec détection des syntaxes d'autres langages |
+| `src/checker.js` | types, portées, signatures, suggestions (« vouliez-vous dire… ») |
+| `src/codegen.js`, `src/wasm.js` | arbre → octets WebAssembly écrits à la main, plus une table octet → ligne source |
+| `src/runtime.js` | fonctions fournies au programme (dessin, maths, clavier, erreurs) |
+| `src/browser.js`, `clair.js` | exécution dans un `<canvas>` et balises `<script type="text/clair">` |
+| `src/headless.js`, `src/raster.js`, `src/png.js` | exécution sans navigateur, rendu logiciel et export PNG |
+| `playground/`, `index.html` | le bac à sable |
+
+```bash
+npm test
+```
+
+Ce sont 15 tests : la sémantique du langage (écrite en Clair dans `tests/language.clair`), tous les exemples, chaque message d'erreur et son correctif, les erreurs d'exécution, la ligne de commande, et la synchronisation de la doc avec les fonctions intégrées.
+
+## Limites actuelles
+
+C'est un prototype (v0.1). Il n'y a pas encore de structures, de chaînes manipulables (concaténation), de tableaux locaux ni de modules. Les données passent par des tableaux globaux de taille fixe, un par champ. C'est suffisant pour des visualisations, des simulations et de petits jeux. Pour aller plus loin, il faudrait commencer par les structures et les chaînes formatées.

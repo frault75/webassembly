@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clair dans une page</title>
+  <script type="module" src="../clair.js"></script>
+</head>
+<body style="background:#111;color:#eee;font-family:system-ui,sans-serif;margin:16px">
+  <h1>Un programme Clair dans une page HTML</h1>
+  <p>Une balise pour charger Clair, une balise par programme. Rien à compiler à l'avance.</p>
+
+  <script type="text/clair">
+    var t = 0.0;
+
+    export fn frame(dt: f64) {
+      t += dt;
+      draw.clear(0x101820);
+      let x = 320 + 200 * math.cos(t);
+      let y = 240 + 120 * math.sin(t * 2);
+      draw.circle(x, y, 30, color.hsv(t * 60, 0.8, 1));
+      draw.text("Clair dans une page HTML", 20, 20, 20, color.WHITE);
+    }
+  </script>
+
+  <p>Et un deuxième, chargé depuis un fichier <code>.clair</code> :</p>
+  <script type="text/clair" src="spirale.clair" data-width="480" data-height="360"></script>
+</body>
+</html>

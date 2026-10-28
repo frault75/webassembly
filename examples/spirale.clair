@@ -1,0 +1,21 @@
+// Une spirale de points colorés qui tourne.
+// Aucun tableau : tout est recalculé à chaque image (60 fois par seconde).
+
+var t = 0.0;
+
+export fn frame(dt: f64) {
+  t += dt;
+  let cx = draw.width() as f64 / 2;
+  let cy = draw.height() as f64 / 2;
+  draw.clear(0x05050f);
+  for i in 0..700 {
+    let k = i as f64;
+    let angle = k * 0.13 + t * 0.6;
+    let radius = k * 0.33 + 6 * math.sin(t * 2 + k * 0.05);
+    let px = cx + math.cos(angle) * radius;
+    let py = cy + math.sin(angle) * radius;
+    let size = 1.5 + 2.5 * (k / 700);
+    draw.circle(px, py, size, color.hsv(k * 0.6 + t * 40, 0.8, 1));
+  }
+  draw.text("Clair -> WebAssembly", 12, 12, 16, color.GRAY);
+}

@@ -1,0 +1,115 @@
+// Le jeu de la vie de Conway.
+// Clic : allume ou éteint une cellule. Espace : pause. R : nouvelle grille au hasard.
+
+let COLS = 64;
+let ROWS = 48;
+let CELL = 10;
+var grid: [i32; COLS * ROWS];
+var next: [i32; COLS * ROWS];
+var paused = false;
+var timer = 0.0;
+
+// Les bords se rejoignent : la grille est un tore.
+fn cell(c: i32, r: i32) -> i32 {
+  let cc = ((c % COLS) + COLS) % COLS;
+  let rr = ((r % ROWS) + ROWS) % ROWS;
+  return grid[rr * COLS + cc];
+}
+
+fn neighbours(c: i32, r: i32) -> i32 {
+  var n = 0;
+  for dr in -1..2 {
+    for dc in -1..2 {
+      if dr != 0 || dc != 0 {
+        n += cell(c + dc, r + dr);
+      }
+    }
+  }
+  return n;
+}
+
+fn step() {
+  for r in 0..ROWS {
+    for c in 0..COLS {
+      let n = neighbours(c, r);
+      let alive = grid[r * COLS + c] == 1;
+      var v = 0;
+      if alive && (n == 2 || n == 3) {
+        v = 1;
+      }
+      if !alive && n == 3 {
+        v = 1;
+      }
+      next[r * COLS + c] = v;
+    }
+  }
+  for i in 0..len(grid) {
+    grid[i] = next[i];
+  }
+}
+
+fn randomize() {
+  for i in 0..len(grid) {
+    grid[i] = 0;
+    if math.random() < 0.25 {
+      grid[i] = 1;
+    }
+  }
+}
+
+export fn main() {
+  randomize();
+}
+
+export fn on_click(x: f64, y: f64) {
+  let c = x as i32 / CELL;
+  let r = y as i32 / CELL;
+  if c >= 0 && c < COLS && r >= 0 && r < ROWS {
+    grid[r * COLS + c] = 1 - grid[r * COLS + c];
+  }
+}
+
+export fn frame(dt: f64) {
+  if input.pressed("Space") {
+    paused = !paused;
+  }
+  if input.pressed("r") {
+    randomize();
+  }
+  timer += dt;
+  if !paused && timer > 0.08 {
+    timer = 0.0;
+    step();
+  }
+  draw.clear(0x0b0f1a);
+  for r in 0..ROWS {
+    for c in 0..COLS {
+      if grid[r * COLS + c] == 1 {
+        draw.rect(c * CELL, r * CELL, CELL - 1, CELL - 1, color.hsv((c * 4 + r * 3) as f64, 0.6, 1));
+      }
+    }
+  }
+  if paused {
+    draw.text("PAUSE", 12, 12, 20, color.WHITE);
+  }
+}
+
+test "un clignotant oscille" {
+  grid[10 * COLS + 9] = 1;
+  grid[10 * COLS + 10] = 1;
+  grid[10 * COLS + 11] = 1;
+  assert_eq(neighbours(10, 10), 2);
+  step();
+  assert_eq(grid[9 * COLS + 10], 1);
+  assert_eq(grid[11 * COLS + 10], 1);
+  assert_eq(grid[10 * COLS + 9], 0);
+  step();
+  assert_eq(grid[10 * COLS + 9], 1);
+}
+
+test "les bords se rejoignent" {
+  grid[0] = 1;
+  assert_eq(cell(COLS, 0), 1);
+  assert_eq(cell(-COLS, ROWS), 1);
+  assert_eq(cell(-1, -1), grid[(ROWS - 1) * COLS + COLS - 1]);
+}

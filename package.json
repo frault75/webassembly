@@ -1,0 +1,18 @@
+{
+  "name": "clair",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Clair: a small language for AI coding agents, compiled to WebAssembly in the browser.",
+  "type": "module",
+  "bin": {
+    "clair": "cli/clair.js"
+  },
+  "scripts": {
+    "test": "node --test",
+    "serve": "node tools/serve.js",
+    "clair": "node cli/clair.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

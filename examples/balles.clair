@@ -1,0 +1,64 @@
+// Des balles qui rebondissent. Cliquez (ou touchez) pour en ajouter.
+// Les tableaux sont globaux et de taille fixe : un tableau par champ.
+
+let MAX = 300;
+var count = 0;
+var x: [f64; MAX];
+var y: [f64; MAX];
+var vx: [f64; MAX];
+var vy: [f64; MAX];
+var hue: [f64; MAX];
+
+fn add_ball(px: f64, py: f64) {
+  if count >= MAX {
+    return;
+  }
+  let angle = math.random() * math.TAU;
+  let speed = 120 + math.random() * 220;
+  x[count] = px;
+  y[count] = py;
+  vx[count] = math.cos(angle) * speed;
+  vy[count] = math.sin(angle) * speed;
+  hue[count] = math.random() * 360;
+  count += 1;
+}
+
+export fn main() {
+  for i in 0..25 {
+    add_ball(320, 200);
+  }
+}
+
+export fn on_click(px: f64, py: f64) {
+  for i in 0..8 {
+    add_ball(px, py);
+  }
+}
+
+export fn frame(dt: f64) {
+  let w = draw.width() as f64;
+  let h = draw.height() as f64;
+  let r = 10.0;
+  draw.clear(0x111122);
+  for i in 0..count {
+    vy[i] += 500 * dt; // gravité
+    x[i] += vx[i] * dt;
+    y[i] += vy[i] * dt;
+    if x[i] < r {
+      x[i] = r;
+      vx[i] = -vx[i];
+    }
+    if x[i] > w - r {
+      x[i] = w - r;
+      vx[i] = -vx[i];
+    }
+    if y[i] > h - r {
+      y[i] = h - r;
+      vy[i] = -vy[i] * 0.92;
+    }
+    draw.circle(x[i], y[i], r, color.hsv(hue[i], 0.7, 1));
+  }
+  draw.text("balles :", 12, 12, 16, color.WHITE);
+  draw.text(count, 100, 12, 16, color.YELLOW);
+  draw.text("cliquez pour en ajouter", 12, 34, 14, color.GRAY);
+}

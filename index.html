@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clair · bac à sable</title>
+  <meta name="description" content="Clair, un petit langage pensé pour les agents IA, compilé en WebAssembly directement dans le navigateur.">
+  <link rel="stylesheet" href="playground/style.css">
+  <script type="module" src="playground/playground.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Clair</h1>
+    <p>Un petit langage pensé pour les agents IA, compilé en WebAssembly dans votre navigateur.</p>
+    <a href="https://github.com/frault75/webassembly/blob/main/LANGUAGE.md" target="_blank" rel="noopener">Référence du langage</a>
+  </header>
+  <main>
+    <section class="pane editor-pane">
+      <div class="toolbar">
+        <select id="example" aria-label="Exemple"></select>
+        <button id="run" class="primary" title="Ctrl+Entrée">▶ Lancer</button>
+        <button id="stop">■ Arrêter</button>
+        <button id="test">✓ Tests</button>
+        <label class="auto" title="Recompiler et relancer pendant la frappe"><input type="checkbox" id="auto" checked> auto</label>
+        <span class="spacer"></span>
+        <button id="share" title="Copier un lien contenant le code">Partager</button>
+        <button id="download" title="Télécharger le WebAssembly compilé">.wasm</button>
+      </div>
+      <div class="editor">
+        <pre id="gutter" aria-hidden="true"></pre>
+        <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Code Clair"></textarea>
+      </div>
+      <div id="status" role="status"></div>
+    </section>
+    <section class="pane output-pane">
+      <canvas id="screen" width="640" height="480" tabindex="0" aria-label="Rendu du programme"></canvas>
+      <div id="console" role="log" aria-live="polite"></div>
+    </section>
+  </main>
+</body>
+</html>

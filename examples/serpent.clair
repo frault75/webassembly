@@ -1,0 +1,153 @@
+// Le serpent. Flèches, ou ZQSD (WASD sur un clavier QWERTY) pour tourner.
+// Espace pour rejouer.
+
+let COLS = 32;
+let ROWS = 24;
+let CELL = 20;
+let MAX = COLS * ROWS;
+
+// Le corps : (sx[0], sy[0]) est la tête.
+var sx: [i32; MAX];
+var sy: [i32; MAX];
+var length = 3;
+var dir_x = 1;
+var dir_y = 0;
+var next_x = 1;
+var next_y = 0;
+var food_x = 0;
+var food_y = 0;
+var score = 0;
+var alive = true;
+var timer = 0.0;
+
+fn reset() {
+  length = 3;
+  for i in 0..length {
+    sx[i] = 10 - i;
+    sy[i] = 12;
+  }
+  dir_x = 1;
+  dir_y = 0;
+  next_x = 1;
+  next_y = 0;
+  score = 0;
+  alive = true;
+  place_food();
+}
+
+fn occupied(x: i32, y: i32) -> bool {
+  for i in 0..length {
+    if sx[i] == x && sy[i] == y {
+      return true;
+    }
+  }
+  return false;
+}
+
+fn place_food() {
+  food_x = math.random_int(0, COLS);
+  food_y = math.random_int(0, ROWS);
+  while occupied(food_x, food_y) {
+    food_x = math.random_int(0, COLS);
+    food_y = math.random_int(0, ROWS);
+  }
+}
+
+// "w", "a", "s", "d" désignent la position physique des touches :
+// ZQSD sur un clavier AZERTY, WASD sur un clavier QWERTY.
+fn steer() {
+  if (input.key("ArrowLeft") || input.key("a")) && dir_x != 1 {
+    next_x = -1;
+    next_y = 0;
+  }
+  if (input.key("ArrowRight") || input.key("d")) && dir_x != -1 {
+    next_x = 1;
+    next_y = 0;
+  }
+  if (input.key("ArrowUp") || input.key("w")) && dir_y != 1 {
+    next_x = 0;
+    next_y = -1;
+  }
+  if (input.key("ArrowDown") || input.key("s")) && dir_y != -1 {
+    next_x = 0;
+    next_y = 1;
+  }
+}
+
+fn step() {
+  dir_x = next_x;
+  dir_y = next_y;
+  let hx = sx[0] + dir_x;
+  let hy = sy[0] + dir_y;
+  if hx < 0 || hx >= COLS || hy < 0 || hy >= ROWS || occupied(hx, hy) {
+    alive = false;
+    return;
+  }
+  let ate = hx == food_x && hy == food_y;
+  if ate && length < MAX {
+    length += 1;
+  }
+  // Chaque segment prend la place du précédent.
+  var i = length - 1;
+  while i > 0 {
+    sx[i] = sx[i - 1];
+    sy[i] = sy[i - 1];
+    i -= 1;
+  }
+  sx[0] = hx;
+  sy[0] = hy;
+  if ate {
+    score += 1;
+    place_food();
+  }
+}
+
+export fn main() {
+  reset();
+}
+
+export fn frame(dt: f64) {
+  if alive {
+    steer();
+    timer += dt;
+    let delay = math.max(0.05, 0.12 - (score as f64) * 0.003);
+    if timer >= delay {
+      timer = 0.0;
+      step();
+    }
+  } else if input.pressed("Space") || input.pressed("Enter") {
+    reset();
+  }
+
+  draw.clear(0x0f1a0f);
+  draw.rect(food_x * CELL + 3, food_y * CELL + 3, CELL - 6, CELL - 6, color.RED);
+  for i in 0..length {
+    var c = color.GREEN;
+    if i == 0 {
+      c = color.YELLOW;
+    }
+    draw.rect(sx[i] * CELL + 1, sy[i] * CELL + 1, CELL - 2, CELL - 2, c);
+  }
+  draw.text("score", 10, 8, 16, color.WHITE);
+  draw.text(score, 70, 8, 16, color.YELLOW);
+  if !alive {
+    draw.text("Perdu ! Espace pour rejouer", 120, 220, 24, color.WHITE);
+  }
+}
+
+test "le serpent grandit quand il mange" {
+  reset();
+  food_x = sx[0] + 1;
+  food_y = sy[0];
+  step();
+  assert_eq(length, 4);
+  assert_eq(score, 1);
+  assert_eq(sx[0], 11);
+}
+
+test "toucher un mur termine la partie" {
+  reset();
+  sx[0] = COLS - 1;
+  step();
+  assert(!alive);
+}
