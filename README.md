@@ -84,7 +84,7 @@ Comme pour la retouche, il suffit de copier le dossier tel quel sur l'hébergeme
 
 [`demo/causette/`](demo/causette/) : un petit ChatGPT qui tourne entièrement dans le navigateur. Il ne demande ni compte, ni clé, ni serveur, et une fois chargé il marche même en mode avion.
 
-- **Le moteur** : wllama, c'est-à-dire llama.cpp (le moteur de référence pour faire tourner des modèles de langage) compilé en WebAssembly. J'utilise la version 2.4, dont la variante un seul cœur emploie une mémoire ordinaire, compatible iPhone. La version 3 n'a plus qu'une variante multi-cœurs à 4 Go de mémoire partagée, ce que Safari sur iOS refuse.
+- **Le moteur** : wllama, c'est-à-dire llama.cpp (le moteur de référence pour faire tourner des modèles de langage) compilé en WebAssembly. J'utilise la version 2.3.7, dont la variante un seul cœur emploie une mémoire ordinaire en 32 bits, compatible iPhone. La version 2.4 passe en mémoire 64 bits (Memory64), et la version 3 n'a plus qu'une variante multi-cœurs à 4 Go de mémoire partagée : Safari sur iOS refuse les deux.
 - **Les modèles** : Qwen 2.5 Instruct (licence Apache 2.0), réduit à 4 bits. Deux tailles sont proposées : 0,5 milliard de paramètres (400 Mo, téléphone ou ordinateur) ou 1,5 milliard (1,1 Go, ordinateur conseillé).
   - Le navigateur télécharge le modèle une seule fois depuis Hugging Face, puis le garde en cache.
   - La page essaie d'abord le dépôt officiel de Qwen, puis un miroir connu du même fichier.

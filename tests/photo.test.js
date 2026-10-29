@@ -8,6 +8,33 @@ import { processJS } from '../demo/photo/kernel.js';
 const dir = new URL('../demo/retouche/', import.meta.url);
 const html = readFileSync(new URL('index.html', dir), 'utf8');
 
+// Flags of the first memory a WebAssembly module imports or declares
+// (bit 1: shared, bit 2: 64-bit), or null if it has none.
+function memoryFlags(b) {
+  let p = 8;
+  const u = () => { let r = 0, s = 0, x; do { x = b[p++]; r += (x & 0x7f) * 2 ** s; s += 7; } while (x & 0x80); return r; };
+  const name = () => { const n = u(); p += n; };
+  while (p < b.length) {
+    const id = b[p++];
+    const end = u() + p;
+    if (id === 2) {
+      for (let i = 0, n = u(); i < n; i++) {
+        name();
+        name();
+        const kind = b[p++];
+        if (kind === 0) u();
+        else if (kind === 1) { p++; const f = b[p++]; u(); if (f & 1) u(); }
+        else if (kind === 2) return b[p];
+        else if (kind === 3) p += 2;
+        else if (kind === 4) { p++; u(); }
+      }
+    }
+    if (id === 5 && u() > 0) return b[p];
+    p = end;
+  }
+  return null;
+}
+
 async function kernels(name) {
   const m = new RegExp(`const ${name} = "([A-Za-z0-9+/=]+)"`).exec(html);
   assert.ok(m, `${name} is not embedded: run node demo/photo/build.mjs`);
@@ -26,18 +53,10 @@ test('retouche/ holds everything a static host needs', () => {
 // ("RangeError: Out of memory"): the shipped engine must use ordinary memory.
 test('the AI engine shipped does not need a shared memory', () => {
   for (const f of ['ort-wasm-simd.wasm', 'ort-wasm.wasm']) {
-    const b = readFileSync(new URL(f, dir));
-    let p = 8;
-    const u = () => { let r = 0, s = 0, x; do { x = b[p++]; r += (x & 0x7f) * 2 ** s; s += 7; } while (x & 0x80); return r; };
-    let flags = null;
-    while (p < b.length && flags === null) {
-      const id = b[p++];
-      const size = u();
-      if (id === 5) { u(); flags = b[p]; }
-      p += id === 5 ? 0 : size;
-    }
+    const flags = memoryFlags(readFileSync(new URL(f, dir)));
     assert.notEqual(flags, null, `${f}: no memory section`);
     assert.equal(flags & 2, 0, `${f} declares a shared memory`);
+    assert.equal(flags & 4, 0, `${f} declares a 64-bit memory, which Safari cannot parse`);
   }
   assert.ok(!html.includes('/*WASM_') && !html.includes('/*KERNEL_JS*/'), 'build placeholders left in index.html');
 });
@@ -98,30 +117,12 @@ test('causette/ ships the chat engine with an iOS-safe single-threaded build', (
   for (const f of ['index.html', 'wllama/index.js', 'wllama/single-thread/wllama.wasm', 'wllama/multi-thread/wllama.wasm', '.htaccess']) {
     assert.ok(statSync(new URL(f, dir)).size > 0, `causette/${f} missing`);
   }
-  // The single-threaded engine must use ordinary memory (iOS refuses a 4 GB shared one).
-  const b = readFileSync(new URL('wllama/single-thread/wllama.wasm', dir));
-  let p = 8;
-  const u = () => { let r = 0, s = 0, x; do { x = b[p++]; r += (x & 0x7f) * 2 ** s; s += 7; } while (x & 0x80); return r; };
-  const name = () => { const n = u(); const s = b.subarray(p, p + n).toString(); p += n; return s; };
-  let flags = null;
-  while (p < b.length && flags === null) {
-    const id = b[p++];
-    const end = u() + p;
-    if (id === 2) {
-      for (let i = 0, n = u(); i < n && flags === null; i++) {
-        name();
-        name();
-        const kind = b[p++];
-        if (kind === 0) u();
-        else if (kind === 1) { p++; const f = b[p++]; u(); if (f & 1) u(); }
-        else if (kind === 2) flags = b[p];
-        else if (kind === 3) p += 2;
-      }
-    }
-    p = end;
-  }
-  assert.notEqual(flags, null, 'no imported memory found');
+  // The single-threaded engine must use ordinary 32-bit memory: iOS refuses a
+  // 4 GB shared one, and Safari cannot parse a 64-bit one ("Memory64 is not enabled").
+  const flags = memoryFlags(readFileSync(new URL('wllama/single-thread/wllama.wasm', dir)));
+  assert.notEqual(flags, null, 'no memory found');
   assert.equal(flags & 2, 0, 'the single-threaded engine declares a shared memory');
+  assert.equal(flags & 4, 0, 'the single-threaded engine declares a 64-bit memory');
   const page = readFileSync(new URL('index.html', dir), 'utf8');
   assert.ok(page.includes('n_threads: 1'), 'iOS must be kept on one thread');
   // A Wllama instance cannot load twice ("Module is already initialized"):
