@@ -15,8 +15,9 @@
 // - Each scene is a seeded composition: one key and mode, a harmonic plan in sections A A B A with
 //   one chord per bar, generated phrases that repeat and resolve, and per-biome instruments.
 // - Graph: scene buses -> music (danger low-pass, volume) -+
-//          sfx voices -> sfx volume -----------------------+-> limiter -> destination
+//          sfx voices -> sfx volume -----------------------+-> high-pass -> limiter -> soft clip -> out
 //          reverb sends -> one shared convolver -----------+
+// - Test hook: renderForTest() renders any scene and effects through the same graph offline.
 
 // ---------- small helpers ----------
 
@@ -90,13 +91,11 @@ const semis = (key, d, k) => note(key, d + k) - note(key, d);
 function chord(key, d, kind = "triad") {
   const deg = [d, d + 2, d + 4];
   if (kind === "add9" && semis(key, d, 8) === 14) deg.push(d + 8);
-  if (kind === "seven") deg.push(d + 6);
   if (kind === "sus") {
     // Prefer a true sus4 (perfect fourth and fifth), else sus2, else the plain triad.
     if (semis(key, d, 3) === 5 && semis(key, d, 4) === 7) deg[1] = d + 3;
     else if (semis(key, d, 1) === 2 && semis(key, d, 4) === 7) deg[1] = d + 1;
   }
-  if (kind === "power") return [note(key, d), note(key, d + 4), note(key, d + 7)];
   return deg.map((x) => note(key, x));
 }
 
@@ -107,7 +106,7 @@ function voice(notes, prev, lo, hi) {
   let best = null;
   let bestCost = Infinity;
   for (let r = 0; r < pcs.length; r++) {
-    for (let base = lo; base < lo + 12; base++) {
+    for (let base = lo; base <= hi; base++) {
       if (mod(base, 12) !== pcs[r]) continue;
       const v = [base];
       for (let k = 1; k < pcs.length; k++) {
@@ -177,31 +176,42 @@ function contour(rng, n, leap) {
 // A four-bar phrase: motif, sequence of the motif on the next chord, motif again, cadence.
 // Repetition of the first bar is deliberate: it is what makes the line memorable.
 // Returns events { s: step in phrase, d: scale degree, len: steps, v: velocity }.
-function phrase(rng, prog, { spb = 16, cells, lo = 0, hi = 9, end = 0, center = 4, leap = 3, cadence }) {
+function phrase(rng, prog, { spb = 16, cells, lo = 0, hi = 9, end = 0, center = 4, leap = 3, cadence, body }) {
   const cell = rng.pick(cells);
   const shape = contour(rng, cell.length, leap);
-  const strong = (s) => s % (spb === 12 ? 4 : 8) === 0;
-  const fold = (d) => (d > hi ? d - 7 : d < lo ? d + 7 : d);
+  // Downbeats (and half-bar beats in 4/4) and long notes sit on chord tones; passing notes between
+  // them may leave the chord, which is what gives modal lines their colour.
+  const strong = (s) => s % (spb === 12 ? 12 : 8) === 0;
+  const fold = (d) => (d > hi ? 2 * hi - d : d < lo ? 2 * lo - d : d); // reflect, no octave jumps
   const anchor = snap(center + rng.int(-1, 1), prog[0]);
-  const ev = [];
+  const ev = body ? body.slice() : [];
   const bar = (b, rhythm, offset, c) => {
     rhythm.forEach(([s, len], k) => {
       let d = fold(offset + shape[k % shape.length]);
-      if (strong(s) || len >= 4) d = snap(d, c);
-      ev.push({ s: b * spb + s, d: clamp(d, lo, hi), len, v: strong(s) ? 0.85 : 0.65 });
+      if (strong(s) || len >= 8) d = snap(d, c);
+      d = clamp(d, lo, hi);
+      const [p1, p2] = [ev[ev.length - 1]?.d, ev[ev.length - 2]?.d];
+      if (d === p1 && d === p2) d += d > center ? -1 : 1; // no note three times in a row
+      ev.push({ s: b * spb + s, d, len, v: strong(s) ? 0.85 : 0.65 });
     });
   };
-  bar(0, cell, anchor, prog[0]);
-  // Sequence: same shape moved by the root motion, folded back into range.
-  const alt = rng.chance(0.4) ? rng.pick(cells) : cell;
-  bar(1, alt, anchor + (prog[1] - prog[0]) * (rng.chance(0.5) ? 1 : 0) + (rng.chance(0.3) ? 1 : 0), prog[1]);
-  bar(2, cell, anchor + (prog[2] === prog[0] ? 0 : snap(anchor, prog[2]) - anchor), prog[2]);
+  if (!body) {
+    bar(0, cell, anchor, prog[0]);
+    // Sequence: same shape moved by the root motion, folded back into range.
+    const alt = rng.chance(0.4) ? rng.pick(cells) : cell;
+    bar(1, alt, anchor + (prog[1] - prog[0]) * (rng.chance(0.5) ? 1 : 0) + (rng.chance(0.3) ? 1 : 0), prog[1]);
+    bar(2, cell, anchor + (prog[2] === prog[0] ? 0 : snap(anchor, prog[2]) - anchor), prog[2]);
+  }
+  // Cadence: the target in the octave nearest the line, approached by step from one side.
   const cad = cadence || (spb === 12 ? [[0, 4], [4, 8]] : rng.pick([[[0, 4], [4, 12]], [[0, 2], [2, 2], [4, 12]], [[0, 16]]]));
-  const target = clamp(end, lo, hi);
+  const from = ev[ev.length - 1].d;
+  let target = end;
+  while (target + 7 <= hi + 1 && Math.abs(target + 7 - from) < Math.abs(target - from)) target += 7;
+  while (target - 7 >= lo && Math.abs(target - 7 - from) < Math.abs(target - from)) target -= 7;
+  const dir = from > target ? 1 : -1;
   cad.forEach(([s, len], k) => {
     const last = k === cad.length - 1;
-    const d = last ? target : target + (cad.length - 1 - k) * (rng.chance(0.6) ? 1 : -1);
-    ev.push({ s: 3 * spb + s, d: clamp(d, lo, hi + 1), len, v: last ? 0.8 : 0.6 });
+    ev.push({ s: 3 * spb + s, d: last ? target : target + (cad.length - 1 - k) * dir, len, v: last ? 0.8 : 0.6 });
   });
   return ev;
 }
@@ -210,7 +220,7 @@ function phrase(rng, prog, { spb = 16, cells, lo = 0, hi = 9, end = 0, center = 
 // B leaves for a new register and lands on its cadence chord. The form is A1 A2 B A2.
 function melodyPlan(rng, plan, opts) {
   const a1 = phrase(rng, plan.A, { ...opts, end: rng.pick([2, 4]) });
-  const a2 = a1.filter((e) => e.s < 3 * (opts.spb || 16)).concat(phrase(makeRng(rng.int(1, 1e9)), plan.A, { ...opts, end: 0 }).filter((e) => e.s >= 3 * (opts.spb || 16)));
+  const a2 = phrase(rng, plan.A, { ...opts, end: 0, body: a1.filter((e) => e.s < 3 * (opts.spb || 16)) });
   const lastB = plan.B[3];
   const b = phrase(rng, plan.B, { ...opts, center: (opts.center || 4) + 2, end: snap(lastB + 7 > (opts.hi || 9) ? lastB : lastB + 7, lastB) });
   return [a1, a2, b, a2];
@@ -262,6 +272,13 @@ function bandpass(x, sr, f, q) {
   return x;
 }
 
+// Fade the last part of a rendered sample to zero, so a buffer never ends with a click.
+function taper(x, frac) {
+  const n = Math.floor(x.length * frac);
+  for (let i = 0; i < n; i++) x[x.length - 1 - i] *= 0.5 - 0.5 * Math.cos((Math.PI * i) / n);
+  return x;
+}
+
 function normalize(x, peak = 0.9) {
   let m = 0;
   for (let i = 0; i < x.length; i++) m = Math.max(m, Math.abs(x[i]));
@@ -293,7 +310,7 @@ function membrane(sr, { f0, drop, fall, decay, over = 0.3, overDecay = 0.1, skin
       skin * 3 * sk[i] * Math.exp(-t / skinDecay) +
       click * cl[i] * Math.exp(-t / 0.004);
   }
-  return normalize(out);
+  return normalize(taper(out, 0.2));
 }
 
 // Sum of decaying sine partials: bells, anvil, glass, timpani.
@@ -316,7 +333,7 @@ function partials(sr, { f, ratios, amps, decays, len, attack = 0.002, click = 0,
     const c = lowpass(noiseArray(Math.floor(0.02 * sr), seed + 9), sr, 3000);
     for (let i = 0; i < c.length; i++) out[i] += click * c[i] * Math.exp(-i / sr / 0.003);
   }
-  return normalize(out);
+  return normalize(taper(out, 0.35));
 }
 
 function noiseHit(sr, { len, hp = 0, lp = 0, bp = 0, q = 1, attack = 0.001, decay, seed = 5 }) {
@@ -329,7 +346,7 @@ function noiseHit(sr, { len, hp = 0, lp = 0, bp = 0, q = 1, attack = 0.001, deca
     const t = i / sr;
     x[i] *= Math.min(1, t / attack) * Math.exp(-Math.max(0, t - attack) / decay);
   }
-  return normalize(x);
+  return normalize(taper(x, 0.2));
 }
 
 // Karplus-Strong string. The delay length is an integer, so the true pitch is reported back and
@@ -505,7 +522,7 @@ function createEngine(ctx) {
   const hp = ctx.createBiquadFilter();
   hp.type = "highpass";
   hp.frequency.value = 35;
-  e.master = gain(0.5);
+  e.master = gain(0.46);
   e.master.connect(hp).connect(lim);
 
   e.musicIn = gain(1);
@@ -1053,7 +1070,9 @@ class Player {
     const bis = bar % 4;
     const prog = sec === 2 ? this.plan.B : this.plan.A;
     if (this.swing && s % 4 === 2) t += this.swing * this.stepDur * 2;
-    const c = { i, s, bar, sec, bis, loop: Math.floor(bar / 16), t, chord: prog[bis], I: this.ctl.intensity, p: this };
+    // Intensity is read on bar lines, so layers enter and leave with the phrase, not mid-bar.
+    if (s === 0 || this.I == null) this.I = this.ctl.intensity;
+    const c = { i, s, bar, sec, bis, loop: Math.floor(bar / 16), t, chord: prog[bis], I: this.I, p: this };
     for (const l of this.layers) {
       // One failing layer must not stall the scheduler (the step would be retried forever).
       try {
@@ -1612,7 +1631,6 @@ function hiss(e, dest, t, { type = "bandpass", f, f1, q = 1, glide, a = 0.005, h
   const g = env(e, t, a, hold, d, vel);
   e.noise(t, end, rate).connect(flt).connect(g).connect(dest);
   e.track(g, end);
-  flt.env = g;
   return flt;
 }
 
@@ -1684,11 +1702,14 @@ const SFX = {
     return 1.6;
   }],
   sort_eclair: [0.35, (e, o, t, P) => {
-    const f = hiss(e, o, t, { f: 2500 * P, q: 3, a: 0.002, hold: 0.12, d: 0.05, vel: 0.5 });
-    // Chop the crackle at 47 Hz: the buzz of an arc.
-    const chop = e.osc("square", 47, t, t + 0.4);
-    const cg = e.gain(0.45);
-    chop.connect(cg).connect(f.env.gain);
+    // An arc: band-passed noise chopped at 47 Hz (mains-like buzz), then the thunder.
+    const bp = e.filter("bandpass", 2500 * P, 3);
+    const chop = e.gain(0.55);
+    const lfo = e.osc("square", 47, t, t + 0.4);
+    lfo.connect(e.gain(0.45)).connect(chop.gain);
+    const g = env(e, t, 0.002, 0.12, 0.05, 0.5);
+    e.noise(t, t + 0.4).connect(bp).connect(chop).connect(g).connect(o);
+    e.track(g, t + 0.4);
     tone(e, o, t, { type: "sawtooth", f: 90 * P, f1: 60 * P, a: 0.002, hold: 0.1, d: 0.05, vel: 0.22 });
     hiss(e, o, t + 0.12, { type: "lowpass", f: 600, f1: 120, glide: 1, a: 0.02, d: 0.35, vel: 0.7 });
     tone(e, o, t + 0.1, { f: 55, f1: 35, glide: 0.6, a: 0.01, d: 0.3, vel: 0.45 });
@@ -1812,7 +1833,7 @@ const SFX = {
     return 1.5;
   }],
   rugissement: [0.35, (e, o, t, P) => {
-    const end = t + 1.6;
+    const end = t + 2.1;
     const osc = e.osc("sawtooth", 72 * P, t, end);
     osc.frequency.setValueAtTime(72 * P, t);
     osc.frequency.exponentialRampToValueAtTime(58 * P, t + 1.2);
@@ -1900,7 +1921,7 @@ const SFX = {
   victoire: [0.35, (e, o, t, P) => fanfare(e, o, t, { root: 48 + Math.round(st(P)), scale: MODES.ionian }, false), 0.8],
   defaite: [0.4, (e, o, t, P) => {
     play(e, o, t, "taiko", 1, { rate: 0.5 * P });
-    play(e, o, t, "anvil", 0.35, { rate: 0.28 * P });
+    play(e, o, t, "anvil", 0.35, { rate: 0.28 * P, len: 2.4 });
     tone(e, o, t, { f: 41 * P, a: 0.01, d: 0.6, vel: 0.6 });
     brass(e, o, t, [45, 48, 52].map((m) => m + st(P)), 0.6, 0.5, { bright: 0.5, r: 0.6 });
     return 2.6;
@@ -2173,9 +2194,10 @@ export const SCENES = Object.keys(RECIPES);
 export const SFX_NAMES = Object.keys(SFX);
 
 // Test hook: the same graph rendered offline. sfx entries are names or { name, at, pan, pitch, gain };
-// without `at` they play one after another. solo keeps only the listed layer indices. The returned
-// AudioBuffer carries .info = { mode, root, bpm, plan } for analysis.
-export async function renderForTest(scene, { biome = 0, seed = 1, seconds = 12, sfx = [], intensity = 0, danger = false, sampleRate = 44100, solo } = {}) {
+// without `at` they play one after another. solo keeps only the listed layer indices. progressive
+// schedules 0.2 s ahead every 0.1 s like the live scheduler (so render time ~ real-time CPU cost).
+// The returned AudioBuffer carries .info = { mode, root, bpm, plan, layers } for analysis.
+export async function renderForTest(scene, { biome = 0, seed = 1, seconds = 12, sfx = [], intensity = 0, danger = false, sampleRate = 44100, solo, progressive } = {}) {
   const OAC = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
   const ctx = new OAC(2, Math.ceil(seconds * sampleRate), sampleRate);
   const e = createEngine(ctx);
@@ -2186,7 +2208,17 @@ export async function renderForTest(scene, { biome = 0, seed = 1, seconds = 12, 
     const count = p.layers.length;
     if (solo) p.layers = p.layers.filter((l, k) => solo.includes(k));
     p.start(0.02, 0.05);
-    p.schedule(0, seconds);
+    if (!progressive) p.schedule(0, seconds);
+    else {
+      for (let t = 0.1; t < seconds; t += 0.1) {
+        ctx.suspend(t).then(() => {
+          p.schedule(ctx.currentTime, ctx.currentTime + 0.2);
+          e.gc(ctx.currentTime);
+          ctx.resume();
+        });
+      }
+      p.schedule(0, 0.2);
+    }
     info = { mode: p.mode, root: p.key.root, bpm: p.bpm, plan: p.plan, layers: count };
   }
   let t = 0.05;

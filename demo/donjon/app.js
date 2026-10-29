@@ -2296,5 +2296,7 @@ for (const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEX
 document.fonts?.ready.then(() => layout());
 layout();
 show(S.run ? "titre" : "titre");
-document.addEventListener("pointerdown", () => unlockAudio(), { once: true });
+// iOS lets sound start only from a finished tap (not a touchstart); a later tap also wakes
+// the sound after an interruption (a call, Siri).
+document.addEventListener("pointerup", () => unlockAudio());
 requestAnimationFrame(loop);
