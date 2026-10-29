@@ -44,6 +44,30 @@ export const QWEN = {
   },
 };
 
+// LFM2.5-VL (Liquid AI, LFM Open License): small models that read images, and
+// speak French. Their files are found by quantisation through the Hugging Face
+// API, with the previous generation (LFM2-VL) as a fallback.
+export const VISION = {
+  fast: {
+    name: "Rapide",
+    desc: "LFM2.5-VL · 450 millions de paramètres · environ 350 Mo · téléphone ou ordinateur",
+    hf: [
+      { repo: "LiquidAI/LFM2.5-VL-450M-GGUF", quant: ["Q4_0", "Q4_K_M", "Q8_0"], mmprojQuant: ["Q8_0", "F16"] },
+      { repo: "LiquidAI/LFM2-VL-450M-GGUF", quant: ["Q4_0", "Q4_K_M", "Q8_0"], mmprojQuant: ["Q8_0", "F16"] },
+    ],
+  },
+  smart: {
+    name: "Plus précis",
+    desc: "LFM2.5-VL · 1,6 milliard de paramètres · environ 1,3 Go · ordinateur conseillé",
+    hf: [
+      { repo: "LiquidAI/LFM2.5-VL-1.6B-GGUF", quant: ["Q4_0", "Q4_K_M", "Q8_0"], mmprojQuant: ["Q8_0", "F16"] },
+      { repo: "LiquidAI/LFM2-VL-1.6B-GGUF", quant: ["Q4_0", "Q4_K_M", "Q8_0"], mmprojQuant: ["Q8_0", "F16"] },
+    ],
+  },
+};
+// Liquid AI recommends a low temperature for its vision models.
+export const VISION_SAMPLING = { temperature: 0.1, min_p: 0.15, repeat_penalty: 1.05 };
+
 // Memory settings to try, most comfortable first. The context (tokens of
 // conversation) and the batch size decide most of the memory besides the model.
 export const SETTINGS = isPhone
@@ -154,8 +178,8 @@ export async function resolveHF({ repo, quant, mmprojQuant }) {
 }
 
 // Loads one source (the model, plus its vision part if any) with one setting.
-// Returns { label, gpu, chat(messages, { maxTokens, signal, onText, ...sampling }) },
-// chat resolving to the whole reply.
+// Returns { label, gpu, chat(messages, { maxTokens, signal, onText, ...sampling }), release() },
+// chat resolving to the whole reply, release freeing the engine's memory.
 async function attempt(files, settings, ui) {
   const [{ Wllama }, compatCode] = await engineCode();
   const parts = [];
@@ -229,6 +253,7 @@ async function attempt(files, settings, ui) {
   return {
     w,
     gpu,
+    release: () => Promise.race([w.exit().catch(() => {}), new Promise((r) => setTimeout(r, 2000))]),
     label: `moteur v3${compat ? " compat" : ""} · ${gpu ? `puce graphique (${offload[1]}/${offload[2]} couches)` : `processeur, ${threads} cœur${threads > 1 ? "s" : ""}`}`,
     chat: async (messages, { maxTokens = 512, signal, onText, ...sampling } = {}) => {
       let text = "";

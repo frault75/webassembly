@@ -115,10 +115,8 @@
 
 <script type="module">
 import { loadModel, describeEngine, QWEN } from "../llm/llm.js";
-import { passages, index, search, words } from "./search.js";
-import * as pdfjs from "./pdfjs/pdf.min.mjs";
-
-pdfjs.GlobalWorkerOptions.workerSrc = new URL("./pdfjs/pdf.worker.min.mjs", import.meta.url).href;
+import { search, words } from "./search.js";
+import { readDocument, isTextFile } from "./document.js";
 
 const SYSTEM = "Tu es Causette. Tu réponds en français, uniquement à partir des extraits du document qui te sont donnés. Si la réponse n'y est pas, dis que le document ne le précise pas. Indique la page entre crochets, par exemple [p. 2]. Sois bref et précis.";
 const SUGGESTIONS = ["De quoi parle ce document ?", "Quels sont les points importants ?", "Y a-t-il des dates ou des montants ?"];
@@ -138,49 +136,18 @@ let exampleUsed = false;
 
 // ---------- the document ----------
 
-async function readPdf(bytes, onPage) {
-  const task = pdfjs.getDocument({ data: bytes, isEvalSupported: false, verbosity: 0 });
-  const pdf = await task.promise;
-  const pages = [];
-  for (let n = 1; n <= pdf.numPages; n++) {
-    const page = await pdf.getPage(n);
-    const content = await page.getTextContent();
-    let text = "";
-    for (const item of content.items) {
-      if (!("str" in item)) continue;
-      text += item.str;
-      text += item.hasEOL ? "\n" : item.str.endsWith(" ") ? "" : " ";
-    }
-    pages.push({ page: n, text });
-    page.cleanup();
-    onPage(n, pdf.numPages);
-  }
-  await task.destroy();
-  return pages;
-}
-
-async function useDocument(name, bytes, isText) {
+async function useDocument(name, bytes, text) {
   const status = $("doc-status");
   status.classList.remove("ok");
   status.textContent = "Lecture du document…";
-  let pages;
   try {
-    pages = isText
-      ? [{ page: 1, text: new TextDecoder().decode(bytes) }]
-      : await readPdf(bytes, (n, total) => (status.textContent = `Lecture du document · page ${n} sur ${total}`));
+    doc = await readDocument({ name, bytes, text }, (n, total) => (status.textContent = `Lecture du document · page ${n} sur ${total}`));
   } catch (e) {
-    status.textContent = `Ce document n'a pas pu être lu (${e.message}).`;
+    status.textContent = `Ce document n'a pas pu être lu : ${e.message}.`;
     return;
   }
-  const list = passages(pages);
-  const wordCount = pages.reduce((n, p) => n + p.text.split(/\s+/).filter(Boolean).length, 0);
-  if (wordCount < 20) {
-    status.textContent = "Ce document ne contient presque pas de texte : c'est sans doute un scan (une image). Causette ne lit que le texte.";
-    return;
-  }
-  doc = { name, pages, list, index: index(list) };
   status.classList.add("ok");
-  status.textContent = `« ${name} » · ${pages.length} page${pages.length > 1 ? "s" : ""} · ${fmt(wordCount)} mots · ${list.length} passage${list.length > 1 ? "s" : ""}`;
+  status.textContent = `« ${name} » · ${doc.pages.length} page${doc.pages.length > 1 ? "s" : ""} · ${fmt(doc.words)} mots · ${doc.list.length} passage${doc.list.length > 1 ? "s" : ""}`;
   ready();
 }
 
@@ -189,7 +156,7 @@ $("file").addEventListener("change", async (e) => {
   e.target.value = "";
   if (!file) return;
   exampleUsed = false;
-  useDocument(file.name, new Uint8Array(await file.arrayBuffer()), /\.(txt|md)$/i.test(file.name) || file.type.startsWith("text/"));
+  useDocument(file.name, new Uint8Array(await file.arrayBuffer()), isTextFile(file));
 });
 $("example").addEventListener("click", async () => {
   exampleUsed = true;

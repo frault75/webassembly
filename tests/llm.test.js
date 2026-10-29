@@ -52,3 +52,14 @@ test('the language-model demos load through the shared loader', () => {
   const voit = readFileSync(new URL('../demo/voit/index.html', import.meta.url), 'utf8');
   assert.ok(voit.includes('data: image.slice(0)'), 'voit must hand the engine a copy of the photo');
 });
+
+test('Causette gathers the other demos: photos through the vision model, documents through Causette lit', () => {
+  const page = readFileSync(new URL('../demo/causette/index.html', import.meta.url), 'utf8');
+  for (const id of ['plus', 'tool-photo', 'tool-document', 'photo-file', 'doc-file']) assert.ok(page.includes(`id="${id}"`), `#${id} missing`);
+  assert.ok(page.includes('import("../lit/document.js")'), 'documents must be read by Causette lit\'s module, loaded on demand');
+  assert.ok(page.includes('from "../lit/search.js"'));
+  // One model in memory at a time: the previous one is released before the next loads.
+  assert.ok(/await engine\?\.release\?\.\(\);\s+engine = null;\s+const ui/.test(page), 'the previous model must be released first');
+  assert.ok(loader.includes('release: () =>'), 'llm.js engines must be releasable');
+  assert.ok(page.includes('data: m.image.slice(0)'), 'the engine must get a copy of the photo');
+});

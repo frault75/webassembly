@@ -84,8 +84,14 @@ Comme pour la retouche, il suffit de copier le dossier tel quel sur l'hébergeme
 
 [`demo/causette/`](demo/causette/) : un petit ChatGPT qui tourne entièrement dans le navigateur. Il ne demande ni compte, ni clé, ni serveur, et une fois chargé il marche même en mode avion.
 
-- **Le moteur** : wllama, c'est-à-dire llama.cpp (le moteur de référence pour faire tourner des modèles de langage) compilé en WebAssembly. Par défaut, j'utilise la version 2.3.7, dont la variante un seul cœur emploie une mémoire ordinaire en 32 bits, compatible iPhone. La version 2.4 passe en mémoire 64 bits (Memory64), ce que Safari refuse.
-- **Le moteur v3, en essai** (`?moteur=v3`, ou le lien sous les modèles) : wllama 3.8 sait calculer sur la puce graphique (WebGPU), là où le navigateur le permet.
+Causette rassemble aussi les autres démos d'IA, avec le bouton + :
+
+- **Photo** : on joint une image et on pose une question dessus. Causette libère la mémoire de son modèle de conversation et charge le modèle de vision de [Causette voit](#démo--causette-voit-une-ia-qui-regarde-vos-photos), qui reste ensuite pour la conversation : un téléphone n'a pas la place pour deux modèles à la fois.
+- **Document** : on joint un PDF ou un texte, et Causette répond à partir de lui en citant les pages, avec la recherche de [Causette lit](#démo--causette-lit-discutez-avec-un-pdf). pdf.js n'est chargé qu'à ce moment-là.
+- **Sur un hébergement**, copier `demo/llm/` et `demo/lit/` à côté de `demo/causette/`.
+
+- **Le moteur** : wllama, c'est-à-dire llama.cpp (le moteur de référence pour faire tourner des modèles de langage) compilé en WebAssembly. L'ancien moteur est la version 2.3.7, dont la variante un seul cœur emploie une mémoire ordinaire en 32 bits, compatible iPhone. La version 2.4 passe en mémoire 64 bits (Memory64), ce que Safari refuse.
+- **Le moteur v3, par défaut depuis qu'il marche sur iPhone** (l'ancien reste accessible avec `?moteur=v2`, sans photos ni documents) : wllama 3.8 sait calculer sur la puce graphique (WebGPU), là où le navigateur le permet.
   - Sur Safari, il prend sa variante « compat », en 32 bits mais plus lente.
   - Le test de wllama pour choisir sa variante se trompe sur iPhone : Safari y accepte de créer une mémoire 64 bits depuis JavaScript, mais refuse ensuite le module 64 bits. La page remplace ce test par une question posée directement à l'analyseur WebAssembly.
   - Cette variante demande une mémoire partagée de 4 Go, qu'iOS refuse. La page abaisse ce plafond à la taille du modèle plus 512 Mo.

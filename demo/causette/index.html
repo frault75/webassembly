@@ -67,6 +67,30 @@
   button.send { background: var(--accent); color: #fff; font-weight: 600; }
   button.ghost { background: transparent; color: var(--text); border-color: var(--line); }
   button:disabled { opacity: 0.45; cursor: default; }
+  button.plus { width: 46px; padding: 0; font-size: 26px; line-height: 1; flex: none; }
+  .tray { width: min(760px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
+  .tray:empty { display: none; }
+  .menu { display: grid; gap: 6px; margin-bottom: 8px; }
+  .menu button {
+    text-align: left; font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px;
+    padding: 9px 12px; cursor: pointer; display: flex; flex-direction: column;
+  }
+  .menu button span { font-size: 13px; color: var(--muted); }
+  .attachments { display: flex; flex-wrap: wrap; gap: 8px; }
+  .attachments:not(:empty) { margin-bottom: 8px; }
+  .attached { display: flex; align-items: center; gap: 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 4px 6px 4px 8px; font-size: 13px; color: var(--muted); max-width: 100%; }
+  .attached img { width: 38px; height: 38px; object-fit: cover; border-radius: 8px; }
+  .attached span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .attached button { font: inherit; background: none; border: 0; color: var(--muted); font-size: 18px; cursor: pointer; padding: 0 4px; }
+  .msg.user img { display: block; max-width: min(260px, 60vw); max-height: 260px; border-radius: 10px; margin-bottom: 6px; }
+  .msg.tool { align-self: stretch; max-width: none; background: var(--panel); border: 1px dashed var(--line); color: var(--muted); font-size: 14px; }
+  .msg.tool b { color: var(--text); }
+  .msg.tool .status { margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .sources { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .sources details { margin-top: 4px; }
+  .sources summary { cursor: pointer; color: var(--text); }
+  .sources blockquote { margin: 6px 0 0; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--panel-2); border-radius: 6px; }
+  mark { background: rgba(124, 92, 255, 0.35); color: inherit; border-radius: 3px; }
 </style>
 </head>
 <body>
@@ -81,7 +105,7 @@
       <h2>Une IA qui tient dans votre navigateur</h2>
       <p>Une vraie IA de conversation qui tourne entièrement sur votre appareil, calculée en WebAssembly. Sans compte, sans clé et sans serveur. Une fois chargée, elle marche même en mode avion.</p>
       <div class="models" id="models"></div>
-      <p class="note" style="margin:12px 0 0">Le modèle se télécharge une seule fois depuis Hugging Face, puis reste dans votre navigateur. C'est une petite IA : elle peut se tromper, vérifiez ce qui compte.</p>
+      <p class="note" style="margin:12px 0 0">Avec le bouton + en bas, montrez-lui une photo ou donnez-lui un document à lire. Les modèles se téléchargent une seule fois depuis Hugging Face, puis restent dans votre navigateur. C'est une petite IA : elle peut se tromper, vérifiez ce qui compte.</p>
       <p class="note" id="engine" style="margin:8px 0 0"></p>
     </div>
     <div class="card" id="loading" hidden>
@@ -93,28 +117,44 @@
   </div>
 </main>
 <footer>
+  <div class="tray">
+    <div class="menu" id="menu" hidden>
+      <button type="button" id="tool-photo"><b>Photo</b><span>Montrez une image à Causette et posez une question dessus</span></button>
+      <button type="button" id="tool-document"><b>Document</b><span>Un PDF ou un texte : Causette répond à partir de lui, en citant les pages</span></button>
+      <button type="button" id="new"><b>Nouvelle conversation</b><span>Efface les messages ; le document reste joint</span></button>
+    </div>
+    <div class="attachments" id="attachments"></div>
+  </div>
   <form id="form">
+    <button type="button" class="ghost plus" id="plus" title="Joindre une photo ou un document" aria-label="Joindre une photo ou un document" disabled>+</button>
     <textarea id="input" rows="1" placeholder="Choisissez d'abord un modèle ci-dessus" disabled></textarea>
-    <button type="button" class="ghost" id="new" title="Nouvelle conversation" disabled>Nouveau</button>
     <button type="submit" class="send" id="send" disabled>Envoyer</button>
   </form>
+  <input type="file" id="photo-file" accept="image/*" hidden>
+  <input type="file" id="doc-file" accept="application/pdf,.pdf,.txt,.md,text/plain" hidden>
 </footer>
 
 <script type="module">
 import { Wllama } from "./wllama/index.js";
-import { QWEN, SETTINGS, openCache, loadModel as loadV3, describeEngine } from "../llm/llm.js";
+import { QWEN, VISION, VISION_SAMPLING, SETTINGS, isPhone, openCache, loadModel as loadV3, describeEngine } from "../llm/llm.js";
+import { search, words } from "../lit/search.js";
 
 const MODELS = [QWEN.fast, QWEN.smart];
 const custom = new URLSearchParams(location.search).get("model");
 if (custom) MODELS.unshift({ name: "Modèle personnalisé", desc: custom, sources: [[custom]] });
 
 const SYSTEM = "Tu es Causette, un assistant utile et chaleureux. Tu réponds toujours en français, de façon claire et concise.";
+const DOCUMENT_RULES = " Quand des extraits d'un document te sont donnés, réponds uniquement à partir d'eux et indique la page entre crochets, par exemple [p. 2]. Si la réponse n'y est pas, dis que le document ne le précise pas.";
 const SUGGESTIONS = [
   "Explique-moi les trous noirs simplement",
   "Écris un petit poème sur la mer",
   "Donne-moi 3 idées de repas rapides",
   "Traduis « bonne journée » en anglais et en espagnol",
 ];
+const PHOTO_SUGGESTIONS = ["Décris cette image", "Qu'est-ce que c'est ?", "Lis le texte qui est écrit"];
+const DOCUMENT_SUGGESTIONS = ["De quoi parle ce document ?", "Quels sont les points importants ?", "Y a-t-il des dates ou des montants ?"];
+// Photos are reduced before the AI sees them: much faster, and enough for the vision model.
+const MAX_SIDE = isPhone ? 512 : 768;
 
 const $ = (id) => document.getElementById(id);
 const fmt = (v, d = 0) => v.toLocaleString("fr-FR", { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -127,10 +167,15 @@ const PATHS = {
   "single-thread/wllama.wasm": abs("./wllama/single-thread/wllama.wasm"),
   "multi-thread/wllama.wasm": abs("./wllama/multi-thread/wllama.wasm"),
 };
-// ?moteur=v3 tries wllama 3, which can compute on the graphics chip (WebGPU).
-const ENGINE = new URLSearchParams(location.search).get("moteur") === "v3" ? "v3" : "v2";
+// wllama 3 (shared with the other demos) can compute on the graphics chip and
+// read photos; ?moteur=v2 keeps the previous engine, wllama 2.3.7, for text only.
+const ENGINE = new URLSearchParams(location.search).get("moteur") === "v2" ? "v2" : "v3";
 
 let engine = null;
+let chosen = null; // the conversation model the user picked
+let seeing = false; // the engine is the vision model
+let photo = null; // { bytes, url }: goes with the next message
+let doc = null; // the document Causette answers from
 let ctxSize = 0;
 let history = [];
 let busy = false;
@@ -146,11 +191,11 @@ for (const m of MODELS) {
   $("models").append(b);
 }
 const other = new URL(location.href);
-if (ENGINE === "v3") other.searchParams.delete("moteur");
-else other.searchParams.set("moteur", "v3");
+if (ENGINE === "v2") other.searchParams.delete("moteur");
+else other.searchParams.set("moteur", "v2");
 $("engine").innerHTML = ENGINE === "v3"
-  ? `Moteur v3 (expérimental) : calcule sur la puce graphique quand c'est possible. <a href="${other}">Revenir au moteur habituel</a>`
-  : `Moteur habituel, sur le processeur. <a href="${other}">Essayer le moteur v3 sur la puce graphique (expérimental)</a>`;
+  ? `Moteur v3 : calcule sur la puce graphique quand c'est possible. <a href="${other}">Ancien moteur</a>`
+  : `Ancien moteur : processeur seulement, sans photos ni documents. <a href="${other}">Revenir au moteur v3</a>`;
 
 // ---------- getting the model into the engine ----------
 //
@@ -273,6 +318,7 @@ async function attemptV2(url, settings) {
 }
 
 async function load(model) {
+  chosen = model;
   $("welcome").hidden = true;
   $("loading").hidden = false;
   const t0 = performance.now();
@@ -309,7 +355,8 @@ async function load(model) {
   input.disabled = false;
   input.placeholder = "Écrivez votre message…";
   $("send").disabled = false;
-  $("new").disabled = false;
+  $("plus").disabled = false;
+  if (ENGINE === "v2") $("tool-photo").hidden = $("tool-document").hidden = true;
   showSuggestions();
   input.focus();
 }
@@ -358,6 +405,12 @@ function render(text) {
   }).join("");
 }
 
+// A passage with the words of the question highlighted.
+function highlight(text, question) {
+  const wanted = new Set(words(question));
+  return escape(text).replace(/[\p{L}\p{N}]+/gu, (w) => (words(w).some((s) => wanted.has(s)) ? `<mark>${w}</mark>` : w));
+}
+
 function bubble(role, html) {
   const div = document.createElement("div");
   div.className = `msg ${role}`;
@@ -367,11 +420,20 @@ function bubble(role, html) {
   return div;
 }
 
-function showSuggestions() {
+function note(text) {
+  const p = document.createElement("p");
+  p.className = "note";
+  p.textContent = text;
+  log.append(p);
+  $("chat").scrollTop = $("chat").scrollHeight;
+}
+
+function showSuggestions(list = photo ? PHOTO_SUGGESTIONS : doc ? DOCUMENT_SUGGESTIONS : SUGGESTIONS) {
+  $("suggestions")?.remove();
   const box = document.createElement("div");
   box.className = "chips";
   box.id = "suggestions";
-  for (const s of SUGGESTIONS) {
+  for (const s of list) {
     const c = document.createElement("button");
     c.className = "chip";
     c.textContent = s;
@@ -379,35 +441,206 @@ function showSuggestions() {
     box.append(c);
   }
   log.append(box);
+  $("chat").scrollTop = $("chat").scrollHeight;
+}
+
+// ---------- the + menu: photo, document ----------
+
+$("plus").addEventListener("click", () => ($("menu").hidden = !$("menu").hidden));
+$("tool-photo").addEventListener("click", () => {
+  $("menu").hidden = true;
+  $("photo-file").click();
+});
+$("tool-document").addEventListener("click", () => {
+  $("menu").hidden = true;
+  $("doc-file").click();
+});
+
+function showAttachments() {
+  const box = $("attachments");
+  box.replaceChildren();
+  const add = (html, remove) => {
+    const div = document.createElement("div");
+    div.className = "attached";
+    div.innerHTML = html;
+    const x = document.createElement("button");
+    x.type = "button";
+    x.textContent = "✕";
+    x.title = "Retirer";
+    x.addEventListener("click", remove);
+    div.append(x);
+    box.append(div);
+  };
+  if (photo) add(`<img src="${photo.url}" alt=""><span>Photo jointe au prochain message</span>`, () => {
+    photo = null;
+    showAttachments();
+    showSuggestions();
+  });
+  if (doc) add(`<span>Document : ${escape(doc.name)} · ${doc.pages.length} page${doc.pages.length > 1 ? "s" : ""}</span>`, () => {
+    doc = null;
+    showAttachments();
+    note("Document retiré : Causette ne s'appuie plus dessus.");
+    showSuggestions();
+  });
+}
+
+// Reduces any image the browser can open to a JPEG of at most MAX_SIDE pixels.
+async function toJpeg(file) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.88));
+  return { bytes: await blob.arrayBuffer(), url: URL.createObjectURL(blob) };
+}
+
+$("photo-file").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    photo = await toJpeg(file);
+  } catch {
+    note("Cette image n'a pas pu être ouverte. Essayez une photo JPEG ou PNG.");
+    return;
+  }
+  showAttachments();
+  showSuggestions();
+  input.placeholder = "Votre question sur la photo…";
+  input.focus();
+});
+
+$("doc-file").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file) return;
+  const box = bubble("tool", `<b>Lecture de « ${escape(file.name)} »…</b>`);
+  try {
+    // pdf.js is only loaded when a document is given.
+    const { readDocument, isTextFile } = await import("../lit/document.js");
+    doc = await readDocument({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()), text: isTextFile(file) }, (n, total) => {
+      box.innerHTML = `<b>Lecture de « ${escape(file.name)} »</b> · page ${n} sur ${total}`;
+    });
+  } catch (err) {
+    box.innerHTML = `<b>Ce document n'a pas pu être lu</b> : ${escape(err.message)}.`;
+    return;
+  }
+  box.innerHTML = `<b>Document : « ${escape(doc.name)} »</b> · ${doc.pages.length} page${doc.pages.length > 1 ? "s" : ""} · ${fmt(doc.words)} mots. Causette répondra à partir de lui et citera les pages, jusqu'à ce que vous le retiriez.`;
+  showAttachments();
+  showSuggestions();
+});
+
+// Swaps the model in memory (one at a time: a phone has no room for two),
+// showing the loading in the conversation. Returns true on success.
+async function switchEngine(model, title, why) {
+  const box = bubble("tool", `<b>${title}</b><br>${why}<div class="bar"><div></div></div><div class="status"></div>`);
+  const bar = box.querySelector(".bar div");
+  const status = box.querySelector(".status");
+  await engine?.release?.();
+  engine = null;
+  const ui = {
+    onProgress: (loaded, total) => {
+      bar.style.width = `${(100 * loaded) / total}%`;
+      status.textContent = `Téléchargement · ${fmt((100 * loaded) / total)} % · ${fmt(loaded / 1e6)} / ${fmt(total / 1e6)} Mo`;
+    },
+    onStatus: (text) => (status.textContent = text),
+    onRetry: (text) => (status.textContent = text),
+    onEngine: (seconds, fraction) => {
+      bar.style.width = `${100 * fraction}%`;
+      status.textContent = describeEngine(seconds, fraction);
+    },
+  };
+  const t0 = performance.now();
+  try {
+    engine = await loadV3(model, ui);
+    box.innerHTML = `<b>${model.name === chosen.name && model === chosen ? "Retour à la conversation" : "Vision prête"}</b> · ${engine.label} · ${fmt((performance.now() - t0) / 1000, 1)} s`;
+    ctxSize = engine.ctx;
+    $("stats").textContent = `${model.name} · ${engine.label}`;
+    return true;
+  } catch (e) {
+    box.innerHTML = `<b>Échec du chargement</b> : ${escape(e.message)}. Fermez les autres onglets pour libérer de la mémoire.`;
+    return false;
+  }
 }
 
 async function send(text) {
-  if (busy || !text.trim()) return;
+  if (busy || !engine) return;
+  if (!text.trim()) {
+    if (!photo) return;
+    text = "Décris cette image";
+  }
   $("suggestions")?.remove();
+  $("menu").hidden = true;
   busy = true;
   input.value = "";
   autosize();
-  bubble("user", render(text));
-  history.push({ role: "user", content: text });
-  // Keep the last turns only, so the conversation fits the context window.
-  const recent = history.slice(ctxSize >= 4096 ? -12 : ctxSize >= 2048 ? -6 : -2);
-  const reply = bubble("assistant", "");
-  reply.classList.add("cursor");
+  const image = photo;
+  photo = null;
+  showAttachments();
+  input.placeholder = "Écrivez votre message…";
+  bubble("user", (image ? `<img src="${image.url}" alt="Votre photo">` : "") + render(text));
   $("send").textContent = "Stop";
+  // A photo needs the vision model; it then stays for the rest of the conversation.
+  if (image && !seeing) {
+    const vision = chosen === QWEN.smart ? VISION.smart : VISION.fast;
+    seeing = await switchEngine(vision, "Causette met ses lunettes…", "Pour voir les photos, elle charge son modèle de vision (LFM2.5-VL de Liquid AI, licence LFM Open License). Il se télécharge la première fois, puis reste sur l'appareil.");
+    if (!seeing && !(await switchEngine(chosen, "Retour à la conversation…", "Sans la vision, Causette reprend son modèle habituel."))) {
+      finish();
+      return;
+    }
+  }
+  history.push({ role: "user", content: text, image: seeing ? image?.bytes : undefined, hadPhoto: !!image });
+  // The passages of the document that match the question (and the previous one, for follow-ups);
+  // for a general question with no match, the beginning of the document.
+  let found = null;
+  // A question about a photo is answered from the photo, not the document.
+  if (doc && !image) {
+    const k = ctxSize >= 4096 ? 6 : ctxSize >= 2048 ? 3 : 2;
+    const previous = history.findLast((m, i) => m.role === "user" && i < history.length - 1)?.content ?? "";
+    found = search(doc.index, `${text} ${previous}`, k);
+    if (!found.length || found[0].score < 1) found = [...found, ...doc.list.slice(0, k)].filter((p, i, all) => all.findIndex((q) => q.text === p.text) === i).slice(0, k);
+    found.sort((a, b) => a.page - b.page);
+  }
+  // Keep the last turns only, so the conversation fits the context window; a
+  // document's passages take the room of older turns. Only the latest photo is shown again.
+  const keep = doc ? 3 : ctxSize >= 4096 ? 13 : ctxSize >= 2048 ? 7 : 3;
+  const recent = history.slice(-keep);
+  const lastPhoto = recent.findLastIndex((m) => m.image);
+  const messages = [
+    { role: "system", content: SYSTEM + (found ? DOCUMENT_RULES : "") },
+    ...recent.map((m, i) => {
+      if (m.role !== "user") return { role: m.role, content: m.content };
+      let content = m.content;
+      if (found && i === recent.length - 1) {
+        content = `Extraits du document « ${doc.name} » :\n\n${found.map((p) => `[p. ${p.page}] ${p.text}`).join("\n\n")}\n\nQuestion : ${content}`;
+      }
+      // The engine may take ownership of the bytes it is given: it gets a copy.
+      if (i === lastPhoto) return { role: "user", content: [{ type: "image", data: m.image.slice(0) }, { type: "text", text: content }] };
+      return { role: "user", content: m.hadPhoto ? `[photo] ${content}` : content };
+    }),
+  ];
+  const reply = bubble("assistant", "");
+  const body = document.createElement("div");
+  body.classList.add("cursor");
+  reply.append(body);
   controller = new AbortController();
   const t0 = performance.now();
   let tokens = 0;
   let firstAt = 0;
   let text_ = "";
   try {
-    text_ = await engine.chat([{ role: "system", content: SYSTEM }, ...recent], {
+    text_ = await engine.chat(messages, {
       maxTokens: ctxSize >= 4096 ? 768 : ctxSize >= 2048 ? 512 : 256,
+      ...(seeing ? VISION_SAMPLING : {}),
       signal: controller.signal,
       onText: (current) => {
         tokens++;
         if (!firstAt) firstAt = performance.now();
         text_ = current;
-        reply.innerHTML = render(current);
+        body.innerHTML = render(current);
         const rate = tokens > 1 ? (tokens - 1) / ((performance.now() - firstAt) / 1000) : 0;
         $("stats").textContent = `${fmt(rate, 1)} jetons/s · réflexion ${fmt((firstAt - t0) / 1000, 1)} s`;
         const chat = $("chat");
@@ -417,13 +650,30 @@ async function send(text) {
   } catch (e) {
     if (e?.name !== "WllamaAbortError" && e?.name !== "AbortError") text_ += `\n\n(erreur : ${e.message ?? e})`;
   }
-  reply.classList.remove("cursor");
-  reply.innerHTML = render(text_ || "…");
+  body.classList.remove("cursor");
+  body.innerHTML = render(text_ || "…");
+  if (found) {
+    // What the AI was given, to check its answer.
+    const pages = [...new Set(found.map((p) => p.page))];
+    const sources = document.createElement("div");
+    sources.className = "sources";
+    sources.textContent = `Passages lus : page${pages.length > 1 ? "s" : ""} ${pages.join(", ")}`;
+    for (const [i, p] of found.entries()) {
+      const d = document.createElement("details");
+      d.innerHTML = `<summary>Extrait ${i + 1} · page ${p.page}</summary><blockquote>${highlight(p.text, text)}</blockquote>`;
+      sources.append(d);
+    }
+    reply.append(sources);
+  }
   history.push({ role: "assistant", content: text_ });
+  finish();
+}
+
+function finish() {
   busy = false;
   controller = null;
   $("send").textContent = "Envoyer";
-  input.focus();
+  if (!isPhone) input.focus();
 }
 
 $("form").addEventListener("submit", (e) => {
@@ -432,7 +682,7 @@ $("form").addEventListener("submit", (e) => {
   else send(input.value);
 });
 input.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !matchMedia("(pointer: coarse)").matches) {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !isPhone) {
     e.preventDefault();
     $("form").requestSubmit();
   }
@@ -443,9 +693,10 @@ function autosize() {
 }
 input.addEventListener("input", autosize);
 $("new").addEventListener("click", () => {
+  $("menu").hidden = true;
   if (busy) controller?.abort();
   history = [];
-  for (const el of [...log.querySelectorAll(".msg, .chips")]) el.remove();
+  for (const el of [...log.querySelectorAll(".msg, .chips, p.note")]) el.remove();
   showSuggestions();
 });
 </script>
