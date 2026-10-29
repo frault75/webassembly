@@ -153,6 +153,7 @@ pub struct Style {
     pub fill_toms: bool,
     pub tier_lo: u8,
     pub wobble: f32,
+    pub gain: f32,
     pub rev_rt: f32,
     pub rev_damp: f32,
     pub rev_wet: f32,
@@ -187,6 +188,7 @@ const STYLE0: Style = Style {
     fill_toms: false,
     tier_lo: 0,
     wobble: 0.0,
+    gain: 1.0,
     rev_rt: 2.4,
     rev_damp: 6000.0,
     rev_wet: 0.8,
@@ -497,6 +499,7 @@ impl Comp {
         self.bpc = 2;
         let mut st = STYLE0;
         st.profile = PR_TITRE;
+        st.gain = 1.45;
         st.pad = P_PAD_DREAM;
         st.bass = P_BASS_SUB;
         st.bass_pat = [0, 0, 1, 1];
@@ -566,6 +569,7 @@ impl Comp {
         self.sting = 2;
         let mut st = STYLE0;
         st.profile = PR_CALM;
+        st.gain = 1.2;
         st.pad = P_PAD_DREAM;
         st.bass = P_BASS_SUB;
         st.bass_pat = [0, 0, 0, 0];
@@ -834,10 +838,11 @@ impl Comp {
 
     fn tier_level(&self) -> f32 {
         let t = self.tier as usize & 3;
+        let g = self.style.gain;
         if self.dream {
-            return 0.8;
+            return 0.8 * g;
         }
-        match self.style.profile {
+        g * match self.style.profile {
             PR_GAME | PR_BOSS => [0.56, 0.71, 0.89, 1.0][t],
             PR_DRONE => 0.8,
             _ => [0.78, 0.86, 0.94, 1.0][t],
@@ -1266,7 +1271,7 @@ impl Comp {
         while (s as usize) + run < 16 && (pat[s as usize + run] == b'.' || pat[s as usize + run] == b'-') {
             run += 1;
         }
-        let gate = if ties > 0 { (ties + 1) as f32 * self.spb * 0.97 } else { (run.min(2) as f32) * self.spb * 0.55 };
+        let gate = if ties > 0 { ((ties + 1) as f32 + 0.25) * self.spb } else { (run.min(2) as f32) * self.spb * 0.55 };
         let root = self.bass_note(self.chord.0 as i32);
         let note = match c {
             b'O' => root + 12,

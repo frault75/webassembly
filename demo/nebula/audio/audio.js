@@ -198,6 +198,8 @@ function listen() {
 
 function unlock() {
   if (!SUPPORTED || S.failed) return Promise.resolve();
+  // The game may call this on every tap: once running and loaded, it costs nothing.
+  if (S.ctx && S.node && S.ctx.state === "running" && S.unlocked && !S.held) return Promise.resolve();
   try {
     // iOS 17+: play through the silent switch, like a game.
     if (typeof navigator !== "undefined" && navigator.audioSession && navigator.audioSession.type !== "playback") {

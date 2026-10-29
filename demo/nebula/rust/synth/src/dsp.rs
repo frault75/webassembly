@@ -211,11 +211,6 @@ impl Line {
         let b = self.tap(di + 1);
         a + (b - a) * fr
     }
-    pub fn clear(&mut self) {
-        for i in 0..self.len {
-            unsafe { *self.p.add(i) = 0.0 };
-        }
-    }
 }
 
 #[derive(Clone, Copy)]

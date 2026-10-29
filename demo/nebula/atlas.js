@@ -538,7 +538,6 @@ class Painter {
   // per-pixel layers. `fill(g)` writes straight into g.a / g.e / g.r (RGBA bytes, W × H), using
   // g.wx(i), g.wy(j) for world coordinates and g.px = world units per pixel. Emissive is added.
   rasterArrays(bounds, fill) {
-    if (globalThis.__NEB?.noRaster) return;
     const m = this.m, b = bounds;
     const x0 = m[4] + b[0] * m[0], x1 = m[4] + b[2] * m[0], y0 = m[5] + b[1] * m[3], y1 = m[5] + b[3] * m[3];
     const X0 = Math.floor(Math.min(x0, x1)), Y0 = Math.floor(Math.min(y0, y1));
@@ -2716,9 +2715,9 @@ icon('ic_bouclier', (s) => {
   s(line([[0, -5.4], [0, 5.6]]));
 });
 icon('ic_reparation', (s) => {
-  const cx = 3.4, cy = -3.4, r = 4.4;
-  s(arcS(cx, cy, r, 12, 258));
-  s(line([[cx - Math.SQRT1_2 * r, cy + Math.SQRT1_2 * r], [-8, 8]]));
+  const hex = []; for (let i = 0; i < 6; i++) { const a = rad(30 + i * 60); hex.push([Math.cos(a) * 9.4, Math.sin(a) * 9.4]); }
+  s(poly(hex, 1.2));
+  s(line([[0, -4.4], [0, 4.4]])); s(line([[-4.4, 0], [4.4, 0]]));
 });
 icon('ic_aimant', (s) => {
   s(new Shape().M(-6, 8.6).L(-6, -1.4).arc(0, -1.4, 6, Math.PI, TAU).L(6, 8.6));
@@ -2928,28 +2927,22 @@ export function buildAtlas({ scale = 2.5, profile = false } = {}) {
   const buckets = new Map();
   const scratch = (fw, fh) => {
     let b = 32; while (b < Math.max(fw, fh)) b *= 2;
-    if (!buckets.has(b)) buckets.set(b, [0, 1, 2, 3].map(() => context2d(makeCanvas(b, b))));
-    return buckets.get(b);
+    const key = b > 512 ? `${fw}x${fh}` : b;   // the rare huge frame gets its own exact-size set
+    if (!buckets.has(key)) buckets.set(key, [0, 1, 2, 3].map(() => context2d(b > 512 ? makeCanvas(fw, fh) : makeCanvas(b, b))));
+    return buckets.get(key);
   };
   const frames = {}, timings = {};
   for (const it of items) {
     const t0 = profile ? now() : 0;
     const sx = scratch(it.fw, it.fh);
     renderSprite(it.n, sx, it.fw, it.fh);
-    const t1 = profile ? now() : 0;
-    const ia = sx[0].getImageData(0, 0, it.fw, it.fh);
-    const t2 = profile ? now() : 0;
-    const ie = sx[1].getImageData(0, 0, it.fw, it.fh);
-    const t3 = profile ? now() : 0;
-    const ir = sx[3].getImageData(0, 0, it.fw, it.fh);
-    const t4 = profile ? now() : 0;
+    const ia = sx[0].getImageData(0, 0, it.fw, it.fh), ie = sx[1].getImageData(0, 0, it.fw, it.fh), ir = sx[3].getImageData(0, 0, it.fw, it.fh);
     fixRelief(ia.data, ir.data);
     const x = it.x + PAD, y = it.y + PAD;
-    const t5 = profile ? now() : 0;
     putExtruded(ca, ia, x, y, 0);
     putExtruded(ce, ie, x, y, BLACK32);
     putExtruded(cr, ir, x, y, 0);
-    if (profile) { timings[it.n] = now() - t0; (timings.__phases ||= {})[it.n] = [t1 - t0, t2 - t1, t3 - t2, t4 - t3, t5 - t4, now() - t5].map((v) => +v.toFixed(1)); }
+    if (profile) timings[it.n] = now() - t0;
     const pv = SPRITES[it.n].pivot;
     frames[it.n] = { x, y, w: it.fw, h: it.fh, px: pv[0] * it.fw, py: pv[1] * it.fh };
   }

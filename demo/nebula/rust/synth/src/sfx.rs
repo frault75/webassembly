@@ -123,9 +123,10 @@ pub static DEFS: [Def; 27] = [
         L { g: G_NOI, a: 0.0005, r: 0.012, flt: FL_HP, c0: 3500.0, c1: 5000.0, ct: 0.012, v: 0.03, rev: 0.0, ..D },
     ]},
     Def { name: "tir_laser", max: 2, duck: 0.0, rp: 0.01, g: 1.0, ls: &[
-        L { g: G_SAW, a: 0.012, h: 0.11, r: 0.06, rc: 1.5, f0: 180.0, f1: 172.0, ft: 0.18, vr: 34.0, vd: 0.6, flt: FL_LP, c0: 2600.0, c1: 2200.0, ct: 0.18, q: 2.0, v: 0.13, rev: 0.05, ..D },
-        L { g: G_SQR, pw: 0.3, a: 0.01, h: 0.11, r: 0.06, f0: 361.0, f1: 352.0, ft: 0.18, flt: FL_BP, c0: 1800.0, c1: 1500.0, ct: 0.18, q: 3.0, v: 0.07, ..D },
-        L { g: G_FM, a: 0.01, h: 0.1, r: 0.05, f0: 1440.0, f1: 1400.0, ft: 0.18, fm: 0.5, i0: 2.0, i1: 1.0, v: 0.025, ..D },
+        // lasts ~0.3 s: re-triggered every 0.25 s it overlaps into a continuous buzz
+        L { g: G_SAW, a: 0.012, h: 0.22, r: 0.07, rc: 1.5, f0: 180.0, f1: 172.0, ft: 0.3, vr: 34.0, vd: 0.6, flt: FL_LP, c0: 2600.0, c1: 2200.0, ct: 0.3, q: 2.0, v: 0.11, rev: 0.05, ..D },
+        L { g: G_SQR, pw: 0.3, a: 0.01, h: 0.22, r: 0.07, f0: 361.0, f1: 352.0, ft: 0.3, flt: FL_BP, c0: 1800.0, c1: 1500.0, ct: 0.3, q: 3.0, v: 0.06, ..D },
+        L { g: G_FM, a: 0.01, h: 0.21, r: 0.06, f0: 1440.0, f1: 1400.0, ft: 0.3, fm: 0.5, i0: 2.0, i1: 1.0, v: 0.022, ..D },
     ]},
     Def { name: "missile", max: 4, duck: 0.0, rp: 0.06, g: 1.0, ls: &[
         L { g: G_SQR, a: 0.0005, r: 0.035, f0: 320.0, f1: 90.0, ft: 0.03, flt: FL_LP, c0: 3000.0, c1: 600.0, ct: 0.03, v: 0.15, ..D },
@@ -288,15 +289,6 @@ pub static DEFS: [Def; 27] = [
 
 pub const PUBLIC_SFX: usize = 26;
 pub const SFX_COEUR: usize = 26;
-
-pub fn find(name: &[u8]) -> i32 {
-    for (i, d) in DEFS.iter().enumerate().take(PUBLIC_SFX) {
-        if d.name.as_bytes() == name {
-            return i as i32;
-        }
-    }
-    -1
-}
 
 /// Prepares a voice for one layer.
 #[allow(clippy::too_many_arguments)]

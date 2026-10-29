@@ -15,6 +15,7 @@ pub const Q_MAJ: u8 = 1;
 pub const Q_M7: u8 = 2;
 pub const Q_MAJ7: u8 = 3;
 pub const Q_DOM7: u8 = 4;
+#[allow(dead_code)]
 pub const Q_SUS2: u8 = 5;
 pub const Q_SUS4: u8 = 6;
 pub const Q_MADD9: u8 = 7;

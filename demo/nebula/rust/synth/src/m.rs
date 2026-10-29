@@ -58,13 +58,13 @@ pub fn exp2(x: f32) -> f32 {
     let xi = nearest(x);
     let f = x - xi;
     let p = 1.0
-        + f * (0.693_147_2
+        + f * (core::f32::consts::LN_2
             + f * (0.240_226_5 + f * (0.055_504_11 + f * (0.009_618_129 + f * 0.001_333_355_8))));
     f32::from_bits(((xi as i32 + 127) as u32) << 23) * p
 }
 #[inline(always)]
 pub fn exp(x: f32) -> f32 {
-    exp2(x * 1.442_695)
+    exp2(x * core::f32::consts::LOG2_E)
 }
 pub fn log2(x: f32) -> f32 {
     if !(x > 1e-30) {
@@ -76,7 +76,7 @@ pub fn log2(x: f32) -> f32 {
     let t = (m - 1.0) / (m + 1.0);
     let t2 = t * t;
     let ln = 2.0 * t * (1.0 + t2 * (0.333_333_34 + t2 * (0.2 + t2 * (0.142_857_15 + t2 * 0.111_111_11))));
-    e as f32 + ln * 1.442_695
+    e as f32 + ln * core::f32::consts::LOG2_E
 }
 pub fn powf(a: f32, b: f32) -> f32 {
     exp2(b * log2(a))
@@ -100,7 +100,7 @@ pub fn sin2pi(p: f32) -> f32 {
     } else if x < -0.25 {
         x = -0.5 - x
     }
-    let y = x * 6.283_185_3;
+    let y = x * core::f32::consts::TAU;
     let y2 = y * y;
     y * (1.0 + y2 * (-0.166_666_67 + y2 * (0.008_333_334 + y2 * (-0.000_198_412_7 + y2 * 0.000_002_755_732))))
 }
@@ -187,9 +187,6 @@ impl Rng {
     }
     pub fn chance(&mut self, p: f32) -> bool {
         self.f() < p
-    }
-    pub fn range(&mut self, a: f32, b: f32) -> f32 {
-        a + (b - a) * self.f()
     }
 }
 

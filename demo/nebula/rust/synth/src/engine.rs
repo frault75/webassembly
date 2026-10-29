@@ -8,6 +8,22 @@ use crate::sfx::*;
 use crate::voice::*;
 
 pub const NV: usize = 96;
+
+/// The major scale whose notes the mode uses (so in-key effects never clash with the music):
+/// Aeolian and harmonic minor -> relative major, Dorian -> a tone below, Phrygian -> a major
+/// third below, Lydian -> a fifth above, Ionian -> itself.
+fn parent_major(mode: &[i8; 7]) -> i32 {
+    for off in 0..12 {
+        // the major scale on (tonic + off) must contain every degree of the mode but the 7th
+        // (harmonic minor's raised 7th is the one tolerated exception)
+        const MAJ: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
+        let ok = mode.iter().take(6).all(|&d| MAJ.iter().any(|&m| (off + m) % 12 == d as i32));
+        if ok {
+            return off;
+        }
+    }
+    0
+}
 pub const NS: usize = 32;
 pub const NC: usize = 3;
 pub const NP: usize = 32;
@@ -292,7 +308,8 @@ pub struct Engine {
     pub catk: [f32; NC],
     pub peak: f32,
     pub tonic: i32,
-    pub minor: bool,
+    /// Semitones from the tonic to the major scale that contains the current mode.
+    pub parent: i32,
     /// Debug: tracks (bit = track index) that are rendered but not heard.
     pub mute: u32,
 }
@@ -342,7 +359,7 @@ impl Engine {
         self.dly_wet = 0.8;
         self.rt = 2.5;
         self.tonic = 9;
-        self.minor = true;
+        self.parent = 3;
         self.ready = true;
     }
 
@@ -421,7 +438,7 @@ impl Engine {
         self.catk[slot] = 0.0;
         self.main = slot as i32;
         self.tonic = c.tonic;
-        self.minor = c.mode[2] == 3;
+        self.parent = parent_major(&c.mode);
     }
 
     pub fn set_intensity(&mut self, x: f32) {
@@ -547,7 +564,7 @@ impl Engine {
         if slot == usize::MAX {
             slot = oi;
         }
-        let bright_root = mtof((72 + (self.tonic + if self.minor { 3 } else { 0 }).rem_euclid(12)) as f32);
+        let bright_root = mtof((72 + (self.tonic + self.parent).rem_euclid(12)) as f32);
         let tonic_root = mtof((72 + self.tonic.rem_euclid(12)) as f32);
         let sr = self.sr;
         let v = &mut self.sv[slot];
@@ -605,11 +622,12 @@ impl Engine {
                 rev_rt = c.style.rev_rt;
                 rev_damp = c.style.rev_damp;
                 rev_wet = c.style.rev_wet;
-                dly_t = c.style.dly_steps * c.spb / max(self.rate, 0.5);
+                // tempo-synced echoes; not stretched by slow motion (that would bend their pitch)
+                dly_t = c.style.dly_steps * c.spb;
                 dly_fb = c.style.dly_fb;
                 dly_wet = c.style.dly_wet;
                 self.tonic = c.tonic;
-                self.minor = c.mode[2] == 3;
+                self.parent = parent_major(&c.mode);
             }
         }
         if dream > 0.0 {
