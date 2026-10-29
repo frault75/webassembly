@@ -126,6 +126,11 @@ test('causette/ ships the chat engine with an iOS-safe single-threaded build', (
   assert.ok(page.includes('n_threads: 1'), 'iOS must be kept on one thread');
   // A Wllama instance cannot load twice ("Module is already initialized"):
   // each attempt must use a fresh instance and shut the failed one down.
-  assert.match(page, /async function attempt\(url, settings\) \{\s*const w = new Wllama\(/);
+  const attemptBody = page.slice(page.indexOf('async function attempt(url, settings) {'), page.indexOf('async function load(model) {'));
+  assert.ok(attemptBody.includes('const w = new Wllama('), 'each attempt must create its own Wllama instance');
   assert.ok(page.includes('w.exit()'), 'a failed instance must be shut down');
+  // iOS: reading the model back from OPFS fails ("UnknownError"), so the model
+  // is streamed straight into the engine instead of going through wllama's cache.
+  assert.ok(page.includes('w.loadModel([opened.source]'), 'the model must be streamed into the engine');
+  assert.ok(!page.includes('loadModelFromUrl'), 'loadModelFromUrl goes through OPFS, which fails on iOS');
 });

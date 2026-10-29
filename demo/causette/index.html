@@ -164,23 +164,113 @@ for (const m of MODELS) {
   $("models").append(b);
 }
 
+// ---------- getting the model into the engine ----------
+//
+// wllama normally stores the model in the origin private file system (OPFS)
+// and streams it back from there; on iOS that second step fails with
+// "UnknownError: The operation failed for an unknown transient reason".
+// The engine only reads `size` and `stream()` from what it is given, so we
+// hand it the download stream itself: the model flows from the network (or
+// from the Cache API on later visits) straight into WebAssembly memory.
+
+const CACHE_NAME = "causette-models-v1";
+
+function streamSource(body, size, onChunk, onDone) {
+  return {
+    size,
+    name: "model.gguf",
+    stream() {
+      const reader = body.getReader();
+      return new ReadableStream({
+        async pull(controller) {
+          const { done, value } = await reader.read();
+          if (done) {
+            onDone?.();
+            controller.close();
+            return;
+          }
+          onChunk?.(value);
+          controller.enqueue(value);
+        },
+        cancel(reason) {
+          return reader.cancel(reason);
+        },
+      });
+    },
+  };
+}
+
+async function openCache() {
+  try {
+    return await caches.open(CACHE_NAME);
+  } catch {
+    return null;
+  }
+}
+
+// Returns a source for the engine, from the Cache API if the model is there,
+// otherwise from the network while saving a copy for next time.
+async function openModel(url, onProgress) {
+  const cache = await openCache();
+  const hit = await cache?.match(url).catch(() => null);
+  const cachedSize = Number(hit?.headers.get("content-length"));
+  if (hit?.body && cachedSize > 0) {
+    let loaded = 0;
+    return { fromCache: true, source: streamSource(hit.body, cachedSize, (c) => onProgress((loaded += c.length), cachedSize, true)) };
+  }
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`téléchargement impossible (erreur ${res.status})`);
+  const size = Number(res.headers.get("content-length"));
+  if (!size) throw new Error("téléchargement impossible (taille inconnue)");
+  // The copy for the cache gets its own bytes: the engine takes ownership of
+  // each chunk. If the cache stalls or fails, saving is dropped, never the load.
+  let saving = null;
+  if (cache) {
+    const copy = new ReadableStream({ start(c) { saving = c; } }, new ByteLengthQueuingStrategy({ highWaterMark: 16e6 }));
+    cache.put(url, new Response(copy, { headers: { "content-length": String(size), "content-type": "application/octet-stream" } }))
+      .catch(() => { saving = null; });
+  }
+  const stopSaving = () => {
+    try { saving?.error(new Error("copie abandonnée")); } catch {}
+    saving = null;
+  };
+  let loaded = 0;
+  const source = streamSource(res.body, size, (chunk) => {
+    onProgress((loaded += chunk.length), size, false);
+    if (!saving) return;
+    try {
+      if (saving.desiredSize !== null && saving.desiredSize < -64e6) stopSaving();
+      else saving.enqueue(chunk.slice());
+    } catch {
+      saving = null;
+    }
+  }, () => {
+    try { saving?.close(); } catch {}
+    saving = null;
+  });
+  return { fromCache: false, source, stopSaving };
+}
+
 // A Wllama instance can load a model only once, even if loading failed:
 // every attempt gets a fresh one, and a failed one is shut down to free its memory.
 async function attempt(url, settings) {
+  const opened = await openModel(url, (loaded, total, fromCache) => {
+    const pct = (100 * loaded) / total;
+    $("bar").style.width = `${pct}%`;
+    $("progress-text").textContent = `${fromCache ? "Lecture depuis l'appareil" : "Téléchargement"} · ${fmt(pct)} % · ${fmt(loaded / 1e6)} / ${fmt(total / 1e6)} Mo`;
+  });
   const w = new Wllama(PATHS, { suppressNativeLog: true });
   try {
-    await w.loadModelFromUrl(url, {
+    await w.loadModel([opened.source], {
       ...settings,
       // The multi-threaded build needs a shared memory that iOS refuses.
       ...(isIOS ? { n_threads: 1 } : {}),
-      progressCallback: ({ loaded, total }) => {
-        const pct = total ? (100 * loaded) / total : 0;
-        $("bar").style.width = `${pct}%`;
-        $("progress-text").textContent = `${fmt(pct)} % · ${fmt(loaded / 1e6)} / ${fmt(total / 1e6)} Mo`;
-      },
     });
     return w;
   } catch (e) {
+    opened.stopSaving?.();
+    // A cached copy that does not load is dropped, so the next try downloads it again.
+    if (opened.fromCache) await (await openCache())?.delete(url).catch(() => {});
     await Promise.race([w.exit().catch(() => {}), new Promise((r) => setTimeout(r, 2000))]);
     throw e;
   }
@@ -191,7 +281,11 @@ async function load(model) {
   $("loading").hidden = false;
   const t0 = performance.now();
   const errors = [];
-  outer: for (const url of model.urls) {
+  // An address already in the Cache API goes first: no download at all.
+  const cache = await openCache();
+  const cached = await Promise.all(model.urls.map((u) => cache?.match(u).then(Boolean).catch(() => false) ?? false));
+  const urls = [...model.urls.filter((_, i) => cached[i]), ...model.urls.filter((_, i) => !cached[i])];
+  outer: for (const url of urls) {
     for (const settings of SETTINGS) {
       try {
         if (errors.length) $("loading-title").textContent = "Nouvel essai avec moins de mémoire…";
@@ -202,7 +296,7 @@ async function load(model) {
         const message = String(e?.message ?? e);
         errors.push(message);
         // A download error will not be cured by using less memory: next address.
-        if (/download|fetch|status|404|403|network/i.test(message)) continue outer;
+        if (/téléchargement|download|fetch|network|load failed/i.test(message)) continue outer;
       }
     }
   }
@@ -212,6 +306,8 @@ async function load(model) {
     return;
   }
   $("loading").hidden = true;
+  // Earlier versions kept the model in wllama's OPFS cache: free that space.
+  wllama.modelManager?.clear().catch(() => {});
   const threads = wllama.getNumThreads?.() ?? 1;
   $("badge").textContent = "chargée · marche hors ligne";
   $("badge").classList.add("ok");
