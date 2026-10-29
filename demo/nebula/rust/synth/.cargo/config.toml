@@ -1,0 +1,10 @@
+# Plain `cargo build --release` builds the WebAssembly module with SIMD.
+# build.sh also builds a scalar fallback (RUSTFLAGS overrides these flags).
+[build]
+target = "wasm32-unknown-unknown"
+
+[target.wasm32-unknown-unknown]
+rustflags = [
+  "-C", "target-feature=+simd128",
+  "-C", "link-arg=-zstack-size=131072",
+]
