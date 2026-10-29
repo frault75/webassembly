@@ -88,6 +88,7 @@
       <h2 id="loading-title">Téléchargement de l'IA…</h2>
       <div class="bar"><div id="bar"></div></div>
       <div id="progress-text"></div>
+      <div class="note" id="detail" style="text-align:left;margin-top:6px;overflow-wrap:anywhere"></div>
     </div>
   </div>
 </main>
@@ -315,6 +316,9 @@ async function attemptV2(url, settings) {
 
 const MIB = 2 ** 20;
 const COMPAT_MEMORY = "maximum:65536,shared:true";
+// llama.cpp gives up on the graphics chip after 30 s; past this much silence
+// the engine is taken for stuck and the next settings are tried.
+const STALL_MS = 60000;
 const hasMemory64 = () => {
   try {
     new WebAssembly.Memory({ address: "i64", initial: 1n });
@@ -377,26 +381,68 @@ async function attemptV3(url, settings) {
     delete blobs[url];
     throw e;
   }));
-  $("progress-text").textContent = "Mise en route du moteur…";
   // Room for the model, then 512 Mio for the conversation and the computations.
   const pages = Math.min(65536, Math.ceil((blob.size + 512 * MIB) / 65536));
   const code = compatCode.replace(COMPAT_MEMORY, `maximum:${pages},shared:true`);
-  // The engine's log says where the layers went (processor or graphics chip).
+  // The engine's log says where the layers went (processor or graphics chip),
+  // and its last line is shown while loading, with how much of the model was read.
   const lines = [];
-  const keep = (...args) => lines.push(args.join(" "));
+  let lastActivity = performance.now();
+  let readUpTo = 0;
+  let fail;
+  const failed = new Promise((_, reject) => (fail = reject));
+  const keep = (...args) => {
+    const line = args.map((a) => a?.message ?? String(a)).join(" ").trim();
+    lines.push(line);
+    lastActivity = performance.now();
+    $("detail").textContent = line.slice(0, 200);
+  };
   const w = new Wllama3({ default: abs("./wllama3/wllama.wasm") }, {
-    logger: { debug: keep, log: keep, warn: keep, error: (...args) => (keep(...args), console.error(...args)) },
+    logger: {
+      debug: keep,
+      log: keep,
+      warn: keep,
+      error: (...args) => {
+        keep(...args);
+        console.error(...args);
+        // An error event comes from the worker itself, which wllama would wait for forever.
+        if (args[0] instanceof Event) fail(new Error(`le moteur s'est arrêté (${args[0].message || "erreur inconnue"})`));
+      },
+    },
   });
   w.setCompat({ wasm: abs("./wllama3/compat/wllama.wasm"), worker: { code } });
+  // The engine only needs these from the model; slice() also tells how far it has read.
+  const source = {
+    size: blob.size,
+    name: "model.gguf",
+    stream: () => blob.stream(),
+    slice: (start, end, type) => {
+      readUpTo = Math.max(readUpTo, end ?? blob.size);
+      lastActivity = performance.now();
+      return blob.slice(start, end, type);
+    },
+  };
+  const t0 = performance.now();
+  const tick = setInterval(() => {
+    const pct = (100 * readUpTo) / blob.size;
+    $("bar").style.width = `${pct}%`;
+    $("progress-text").textContent = `Mise en route du moteur · ${fmt((performance.now() - t0) / 1000)} s · modèle lu à ${fmt(pct)} %`;
+    if (performance.now() - lastActivity > STALL_MS) {
+      fail(new Error(`le moteur ne répond plus depuis ${STALL_MS / 1000} s (dernière étape : ${lines.at(-1) || "démarrage"})`));
+    }
+  }, 500);
   try {
-    await w.loadModel([blob], { ...settings, n_parallel: 1 });
+    await Promise.race([w.loadModel([source], { ...settings, n_parallel: 1 }), failed]);
     // wllama 3.8 reports success even when llama.cpp could not read the file.
     if (!(w.getModelMetadata().hparams.nLayer > 0)) {
-      throw new Error(lines.find((l) => /error loading model|failed to load/.test(l))?.trim() ?? "le modèle n'a pas pu être lu");
+      throw new Error(lines.find((l) => /error loading model|failed to load/.test(l)) ?? "le modèle n'a pas pu être lu");
     }
   } catch (e) {
     await shutDown(w);
     throw e;
+  } finally {
+    clearInterval(tick);
+    $("detail").textContent = "";
   }
   const gpu = lines.map((l) => /offloaded (\d+)\/(\d+) layers to GPU/.exec(l)).find(Boolean);
   const threads = w.getNumThreads();
@@ -466,6 +512,12 @@ async function load(model) {
     return;
   }
   $("loading").hidden = true;
+  if (errors.length) {
+    const note = document.createElement("p");
+    note.className = "note";
+    note.textContent = `Essais précédents : ${errors.join(" ; ")}`;
+    log.append(note);
+  }
   $("badge").textContent = "chargée · marche hors ligne";
   $("badge").classList.add("ok");
   $("stats").textContent = `${model.name} · ${engine.label} · mémoire de ${fmt(ctxSize)} jetons · prête en ${fmt((performance.now() - t0) / 1000, 1)} s`;
