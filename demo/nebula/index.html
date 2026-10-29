@@ -81,7 +81,10 @@
   @keyframes monte { from { opacity: 0; transform: translateY(18px); } }
 
   /* ---------- HUD ---------- */
-  #hud { pointer-events: none; z-index: 2; }
+  #hud { pointer-events: none; z-index: 2; left: var(--fx, 0px); right: auto; width: var(--fw, 100%); }
+  /* On a wide screen the playfield is a column: its edges are drawn faintly. */
+  #hud.large::before, #hud.large::after { content: ""; position: absolute; top: 0; bottom: 0; width: 1px; background: linear-gradient(transparent, rgba(200, 220, 255, 0.14) 20%, rgba(200, 220, 255, 0.14) 80%, transparent); }
+  #hud.large::before { left: 0; } #hud.large::after { right: 0; }
   #hud .bandeau { position: absolute; left: calc(var(--gauche) + 14px); right: calc(var(--droite) + 14px); top: calc(var(--haut) + 10px); display: flex; align-items: flex-start; gap: 12px; }
   #hud .score { font: 700 26px/1 "Chakra Petch", sans-serif; letter-spacing: 0.04em; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6); }
   #hud .mult { margin-top: 5px; display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; color: var(--or); }

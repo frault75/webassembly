@@ -288,6 +288,20 @@ void main() {
   o = vec4(base * v_tint.rgb * v_tint.a * 1.6, 0.0);
 }`;
 
+// ---------- normals from the art's relief (Sobel), once at load ----------
+const FRAG_NORMALS = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 o;
+uniform sampler2D u_relief;
+uniform vec2 u_texel;
+float H(vec2 d) { vec4 t = texture(u_relief, v_uv + d * u_texel); return t.r * t.a; }
+void main() {
+  float dx = (H(vec2(1, -1)) + 2.0 * H(vec2(1, 0)) + H(vec2(1, 1)) - H(vec2(-1, -1)) - 2.0 * H(vec2(-1, 0)) - H(vec2(-1, 1))) * 3.0;
+  float dy = (H(vec2(-1, 1)) + 2.0 * H(vec2(0, 1)) + H(vec2(1, 1)) - H(vec2(-1, -1)) - 2.0 * H(vec2(0, -1)) - H(vec2(1, -1))) * 3.0;
+  o = vec4(normalize(vec3(-dx, -dy, 1.0)) * 0.5 + 0.5, 1.0);
+}`;
+
 // ---------- bloom and final image ----------
 const FRAG_BRIGHT = `#version 300 es
 precision highp float;
@@ -458,37 +472,8 @@ function noiseTexture(gl) {
   return t;
 }
 
-// Normals from the relief map (Sobel), packed in RGB.
-export function normalsFromRelief(relief) {
-  const w = relief.width;
-  const h = relief.height;
-  const ctx = relief.getContext("2d", { willReadFrequently: true });
-  const src = ctx.getImageData(0, 0, w, h).data;
-  const out = new Uint8ClampedArray(w * h * 4);
-  const H = (x, y) => {
-    x = x < 0 ? 0 : x >= w ? w - 1 : x;
-    y = y < 0 ? 0 : y >= h ? h - 1 : y;
-    const i = (y * w + x) * 4;
-    return (src[i] / 255) * (src[i + 3] / 255);
-  };
-  const k = 3.0;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const dx = (H(x + 1, y - 1) + 2 * H(x + 1, y) + H(x + 1, y + 1) - H(x - 1, y - 1) - 2 * H(x - 1, y) - H(x - 1, y + 1)) * k;
-      const dy = (H(x - 1, y + 1) + 2 * H(x, y + 1) + H(x + 1, y + 1) - H(x - 1, y - 1) - 2 * H(x, y - 1) - H(x + 1, y - 1)) * k;
-      const l = Math.hypot(dx, dy, 1);
-      const i = (y * w + x) * 4;
-      out[i] = (-dx / l * 0.5 + 0.5) * 255;
-      out[i + 1] = (-dy / l * 0.5 + 0.5) * 255;
-      out[i + 2] = (1 / l * 0.5 + 0.5) * 255;
-      out[i + 3] = 255;
-    }
-  }
-  return { width: w, height: h, data: out };
-}
-
 export class Renderer {
-  constructor(canvas, { atlas, normals, names }) {
+  constructor(canvas, { atlas, names }) {
     this.canvas = canvas;
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, premultipliedAlpha: false, powerPreference: "high-performance", preserveDrawingBuffer: false });
     if (!gl) throw new Error("WebGL2 indisponible");
@@ -505,6 +490,7 @@ export class Renderer {
       down: compile(gl, VERT_FULL, FRAG_DOWN),
       up: compile(gl, VERT_FULL, FRAG_UP),
       final: compile(gl, VERT_FULL, FRAG_FINAL),
+      normals: compile(gl, VERT_FULL, FRAG_NORMALS),
     };
     this.noise = noiseTexture(gl);
     // Geometry: one quad, instanced.
@@ -533,8 +519,8 @@ export class Renderer {
     this.atlasTex = {
       albedo: this.texFromCanvas(atlas.albedo, true),
       emissive: this.texFromCanvas(atlas.emissive, true),
-      normal: this.texFromData(normals.width, normals.height, normals.data),
     };
+    this.atlasTex.normal = this.normalsFrom(this.texFromCanvas(atlas.relief, false), atlas.width, atlas.height);
     // Frame table: rects and pivots, in the order the engine names them.
     const frames = new Float32Array(names.length * 4 * 2);
     names.forEach((name, i) => {
@@ -582,14 +568,34 @@ export class Renderer {
     return t;
   }
 
-  texFromData(w, h, data) {
+  // Normals for the lighting, computed on the GPU from the relief map.
+  normalsFrom(relief, w, h) {
     const gl = this.gl;
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    gl.viewport(0, 0, w, h);
+    const p = this.progs.normals;
+    gl.useProgram(p.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, relief);
+    gl.uniform1i(p.u.u_relief, 0);
+    gl.uniform2f(p.u.u_texel, 1 / w, 1 / h);
+    gl.bindVertexArray(this.vaoFull);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fb);
+    gl.deleteTexture(relief);
+    gl.bindTexture(gl.TEXTURE_2D, t);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return t;
   }
 

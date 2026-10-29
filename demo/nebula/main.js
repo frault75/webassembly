@@ -3,7 +3,7 @@
 // events to the music and sounds.
 
 import { loadEngine, EV, HUD } from "./engine.js";
-import { Renderer, normalsFromRelief } from "./render.js";
+import { Renderer } from "./render.js";
 import { buildAtlas, frameToCanvas } from "./atlas.js";
 import { SHIPS, SECTORS, BOSSES, UPGRADES, RARITY, UP } from "./data.js";
 
@@ -52,6 +52,7 @@ let timeScale = 1;
 let timeTarget = 1;
 let ending = 0; // seconds since the run ended (death)
 let clearedAt = -1;
+const levelsWaiting = [];
 const input = { mode: 0, tx: 180, ty: 560, dx: 0, dy: 0, buttons: 0, lead: -1, pointers: new Map(), keys: new Set(), pad: false, padPrev: [] };
 
 function icon(name, size) {
@@ -167,6 +168,7 @@ function startRun(daily = false) {
   choosing = null;
   ending = 0;
   clearedAt = -1;
+  levelsWaiting.length = 0;
   setTimeScale(1, true);
   lastHud.maxHull = lastHud.maxShield = -1;
   document.documentElement.style.setProperty("--accent", SHIPS[run.ship].color);
@@ -177,6 +179,7 @@ function startRun(daily = false) {
   audio.music("secteur", { sector: first, seed: seed & 0xffff });
   audio.sfx("secteur");
   if (!save.vuConsigne) {
+    $("#consigne .petit").textContent = matchMedia("(pointer: coarse)").matches ? "Glissez n'importe où pour piloter" : "Flèches ou ZQSD pour piloter · Espace : bombe";
     $("#consigne").classList.add("vu");
   }
   if (params.has("boss")) engine.skipToBoss();
@@ -273,9 +276,10 @@ function pick(id, el) {
 function closeChoice() {
   choosing = null;
   show("hud");
+  // Several levels gained at once: the next cards come straight away.
+  if (levelsWaiting.length && mode === "jeu") return openChoice(levelsWaiting.shift());
   setTimeScale(1);
   audio.slowmo(false);
-  // Several levels gained at once: the next one comes with the next step's events.
 }
 
 function openCleared() {
@@ -566,12 +570,15 @@ window.addEventListener("pointerdown", (e) => {
   } else if (input.pointers.size === 2) {
     press(1); // two fingers: bomb
   }
+  hintSeen();
+});
+function hintSeen() {
   if (!save.vuConsigne) {
     save.vuConsigne = true;
     store();
-    $("#consigne").classList.remove("vu");
   }
-});
+  $("#consigne").classList.remove("vu");
+}
 window.addEventListener("pointermove", (e) => {
   const p = input.pointers.get(e.pointerId);
   if (!p) return;
@@ -598,6 +605,7 @@ window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
   input.keys.add(e.code);
   if (mode === "jeu") {
+    if (e.code in KEYS) hintSeen();
     if (e.code === "Escape" || e.code === "KeyP") setPause(!paused);
     if (playing()) {
       if (e.code === "Space" || e.code === "KeyX") press(1);
@@ -728,7 +736,8 @@ function onEvents(ev, now) {
         } else audio.sfx(a === 2 ? "amelioration" : "ramasse", { pan, pitch: 0.75 });
         break;
       case EV.NIVEAU:
-        if (!choosing) openChoice(a);
+        if (choosing || shown("bilan")) levelsWaiting.push(a);
+        else openChoice(a);
         break;
       case EV.ALERTE: {
         const s = engine.hud()[HUD.sector];
@@ -879,6 +888,13 @@ function maxScale() {
 }
 function resize() {
   renderer.resize(window.innerWidth, window.innerHeight, quality.scale);
+  // The HUD sits over the playfield, which is a column on a wide screen.
+  const f = renderer.field;
+  const wide = f.w < window.innerWidth - 40;
+  const root = document.documentElement.style;
+  root.setProperty("--fx", wide ? `${f.x}px` : "0px");
+  root.setProperty("--fw", wide ? `${f.w}px` : "100%");
+  $("#hud").classList.toggle("large", wide);
 }
 function adapt(dt) {
   if (save.qualite !== "auto" || document.hidden) return;
@@ -953,7 +969,7 @@ function loop(now) {
       ending += dt;
       if (h[HUD.deadT] > 2.6 || ending > 4) endRun(false);
     }
-    if (clearedAt >= 0 && !shown("bilan")) {
+    if (clearedAt >= 0 && !shown("bilan") && !choosing) {
       clearedAt += dt;
       if (clearedAt > 1.4) openCleared();
     }
@@ -993,15 +1009,17 @@ async function boot() {
     const audioPromise = import("./audio/audio.js").then((m) => m.audio).catch(() => silence);
     engine = await enginePromise;
     await progress(0.3, "Forge des vaisseaux");
+    const t0 = performance.now();
     atlas = buildAtlas({ scale: 2.5 });
-    await progress(0.6, "Calcul de la lumière");
-    const normals = normalsFromRelief(atlas.relief);
-    await progress(0.82, "Préparation des nébuleuses");
-    renderer = new Renderer($("#scene"), { atlas, normals, names: engine.names });
+    const t1 = performance.now();
+    await progress(0.7, "Préparation des nébuleuses");
+    renderer = new Renderer($("#scene"), { atlas, names: engine.names });
+    const t2 = performance.now();
+    console.info(`Nébula : atlas ${atlas.width}×${atlas.height} en ${Math.round(t1 - t0)} ms, rendu ${Math.round(t2 - t1)} ms, HDR ${renderer.hdr}`);
     // iOS can take the GPU back while the page is in the background: rebuild everything on return.
     $("#scene").addEventListener("webglcontextlost", (e) => e.preventDefault());
     $("#scene").addEventListener("webglcontextrestored", () => {
-      renderer = new Renderer($("#scene"), { atlas, normals, names: engine.names });
+      renderer = new Renderer($("#scene"), { atlas, names: engine.names });
       renderer.noGas = params.has("sansgaz");
       resize();
     });
