@@ -92,3 +92,36 @@ test('relief/ holds the depth AI and the single-threaded engine', () => {
   const page = readFileSync(new URL('index.html', relief), 'utf8');
   assert.ok(page.includes('numThreads = 1'), 'the AI must run single-threaded (iOS)');
 });
+
+test('causette/ ships the chat engine with an iOS-safe single-threaded build', () => {
+  const dir = new URL('../demo/causette/', import.meta.url);
+  for (const f of ['index.html', 'wllama/index.js', 'wllama/single-thread/wllama.wasm', 'wllama/multi-thread/wllama.wasm', '.htaccess']) {
+    assert.ok(statSync(new URL(f, dir)).size > 0, `causette/${f} missing`);
+  }
+  // The single-threaded engine must use ordinary memory (iOS refuses a 4 GB shared one).
+  const b = readFileSync(new URL('wllama/single-thread/wllama.wasm', dir));
+  let p = 8;
+  const u = () => { let r = 0, s = 0, x; do { x = b[p++]; r += (x & 0x7f) * 2 ** s; s += 7; } while (x & 0x80); return r; };
+  const name = () => { const n = u(); const s = b.subarray(p, p + n).toString(); p += n; return s; };
+  let flags = null;
+  while (p < b.length && flags === null) {
+    const id = b[p++];
+    const end = u() + p;
+    if (id === 2) {
+      for (let i = 0, n = u(); i < n && flags === null; i++) {
+        name();
+        name();
+        const kind = b[p++];
+        if (kind === 0) u();
+        else if (kind === 1) { p++; const f = b[p++]; u(); if (f & 1) u(); }
+        else if (kind === 2) flags = b[p];
+        else if (kind === 3) p += 2;
+      }
+    }
+    p = end;
+  }
+  assert.notEqual(flags, null, 'no imported memory found');
+  assert.equal(flags & 2, 0, 'the single-threaded engine declares a shared memory');
+  const page = readFileSync(new URL('index.html', dir), 'utf8');
+  assert.ok(page.includes('n_threads: 1'), 'iOS must be kept on one thread');
+});

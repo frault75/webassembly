@@ -1,0 +1,7 @@
+# Apache (most shared hosts): the right type for WebAssembly, and the isolation
+# headers that let the AI use several cores (ignored where unsupported).
+AddType application/wasm .wasm
+<IfModule mod_headers.c>
+  Header set Cross-Origin-Opener-Policy "same-origin"
+  Header set Cross-Origin-Embedder-Policy "require-corp"
+</IfModule>

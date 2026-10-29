@@ -80,6 +80,18 @@ cd demo/photo && npm install && node build.mjs
 
 Comme pour la retouche, il suffit de copier le dossier tel quel sur l'hébergement.
 
+## Démo : Causette, une IA de conversation hors ligne
+
+[`demo/causette/`](demo/causette/) : un petit ChatGPT qui tourne entièrement dans le navigateur. Il ne demande ni compte, ni clé, ni serveur, et une fois chargé il marche même en mode avion.
+
+- **Le moteur** : wllama, c'est-à-dire llama.cpp (le moteur de référence pour faire tourner des modèles de langage) compilé en WebAssembly. J'utilise la version 2.4, dont la variante un seul cœur emploie une mémoire ordinaire, compatible iPhone. La version 3 n'a plus qu'une variante multi-cœurs à 4 Go de mémoire partagée, ce que Safari sur iOS refuse.
+- **Les modèles** : Qwen 2.5 Instruct (licence Apache 2.0), réduit à 4 bits. Deux tailles sont proposées : 0,5 milliard de paramètres (400 Mo, téléphone ou ordinateur) ou 1,5 milliard (1,1 Go, ordinateur conseillé).
+  - Le navigateur télécharge le modèle une seule fois depuis Hugging Face, puis le garde en cache.
+  - La page essaie d'abord le dépôt officiel de Qwen, puis un miroir connu du même fichier.
+  - Pour essayer un autre modèle GGUF : `?model=<URL du fichier .gguf>`.
+- **Plusieurs cœurs** : le fichier `.htaccess` fourni (serveurs Apache) permet de les utiliser ; sans lui, ou sur iPhone, l'IA tourne sur un seul cœur.
+- **Ce qui a été testé, et ce qui ne l'a pas été** : tout le circuit (chargement, conversation, affichage au fil de l'eau, bouton Stop, mode iPhone) a été vérifié dans Chromium avec un mini-modèle de test aux poids aléatoires. Les vrais modèles n'ont pas pu être essayés depuis l'environnement de développement, qui n'a pas accès à Hugging Face.
+
 ## Pourquoi un langage « pour agents IA » ?
 
 Un agent qui code travaille en boucle : il écrit, compile, lit les erreurs, corrige, puis vérifie. Clair raccourcit chaque étape de cette boucle.
