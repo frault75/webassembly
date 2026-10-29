@@ -251,9 +251,10 @@ function startDive(daily = false) {
 // Tips shown once each, when they matter.
 const TIPS = {
   scan: "Gardez la créature dans le faisceau : le scan la décrit dans l'encyclopédie et rapporte des crédits.",
-  pickup: "Approchez-vous des cristaux, coquillages et coffres pour les ramasser. Ils se vendent au retour.",
+  pickup: "Approchez-vous des cristaux, coquillages et coffres pour les ramasser : ils vont dans la soute. Rien à faire pour vendre : tout est vendu quand vous rentrez au navire.",
   pressure: "Votre coque supporte {r} m. Plus bas, elle se fissure : améliorez-la à l'atelier.",
-  remonter: "Maintenez le bouton Remonter pour rentrer avec tout le butin.",
+  remonter: "Pour vendre votre butin, maintenez le bouton Remonter (en bas à gauche) une seconde : le sous-marin rentre au navire et tout est vendu.",
+  vente: "Ramassé ! C'est dans la soute (en haut à droite). Pour le vendre, maintenez Remonter en bas à gauche : tout est vendu à l'arrivée au navire.",
   predator: "Un prédateur vous a repéré. Éteindre la lampe et couper le moteur vous rend discret ; une fusée le distrait.",
 };
 function tip(key, vars = {}) {
@@ -322,7 +323,8 @@ function onEvents(ev) {
         audio.sfx(a >= 2 && a <= 5 ? "cristal" : "ramasse", { pan, pitch: 1 + Math.min(dive.crystals, 8) * 0.06 });
         if (a >= 2 && a <= 5) dive.crystals++;
         floatGain(`+${fmt(b)}`, x, y - 10);
-        if (dive.pickups++ === 2) tip("remonter");
+        if (dive.pickups++ === 0) tip("vente");
+        if (dive.pickups === 3) tip("remonter");
         break;
       case EV.TREASURE:
         if (a === 9) {
@@ -967,7 +969,10 @@ function updateHud(h, dt) {
   $("#hud .batterie .barre i").style.transform = `scaleX(${clamp(energy, 0, 1)})`;
   $("#hud .coque").classList.toggle("faible", hull < 0.3);
   $("#hud .batterie").classList.toggle("faible", energy < 0.2);
-  setText(".val-soute", `${h[HUD.cargo]}/${h[HUD.cargoCap]} · ${fmt(h[HUD.cargoValue])} ₵`);
+  setText(".val-soute", `${h[HUD.cargo]}/${h[HUD.cargoCap]}`);
+  setText(".val-soute-valeur", `${fmt(h[HUD.cargoValue])} ₵`);
+  // Something to sell: the ascent button glows.
+  $("#remonter").classList.toggle("charge", h[HUD.cargoValue] > 0);
   $("#hud .soute").classList.toggle("pleine", h[HUD.cargo] >= h[HUD.cargoCap]);
   setText("#b-fusee .compte", String(h[HUD.flares]));
   $("#b-fusee").classList.toggle("eteint", h[HUD.flares] <= 0);

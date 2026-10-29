@@ -99,7 +99,8 @@
   .jauge.faible .barre i { background: var(--corail); animation: clignote 0.6s steps(2) infinite; }
   @keyframes clignote { 50% { opacity: 0.35; } }
   #hud .droite { margin-left: auto; text-align: right; display: grid; gap: 6px; justify-items: end; }
-  #hud .soute { font-size: 13px; font-weight: 700; padding: 6px 11px; border-radius: 14px; background: var(--verre); border: 1px solid var(--trait); }
+  #hud .soute { display: grid; justify-items: end; gap: 1px; font-size: 15px; font-weight: 700; color: var(--or); padding: 6px 11px; border-radius: 14px; background: var(--verre); border: 1px solid var(--trait); }
+  #hud .soute small { font-size: 10px; font-weight: 500; color: var(--doux); letter-spacing: 0.02em; }
   #hud .soute.pleine { border-color: var(--corail); color: #ffd0c8; }
   #pause { pointer-events: auto; width: 42px; height: 42px; border-radius: 21px; display: grid; place-items: center; background: var(--verre); border: 1px solid var(--trait); }
   #pause::before { content: ""; width: 10px; height: 13px; border-left: 3px solid var(--texte); border-right: 3px solid var(--texte); opacity: 0.85; }
@@ -119,7 +120,8 @@
   #remonter { pointer-events: auto; position: relative; width: 66px; height: 66px; border-radius: 50%; display: grid; place-items: center; background: rgba(6, 22, 36, 0.5); border: 1px solid color-mix(in srgb, var(--or) 50%, transparent); }
   #remonter canvas { width: 30px; height: 30px; }
   #remonter .anneau { position: absolute; inset: -4px; border-radius: 50%; --p: 0; background: conic-gradient(var(--or) calc(var(--p) * 1turn), transparent 0); -webkit-mask: radial-gradient(circle, transparent calc(50% - 3px), #000 calc(50% - 2px)); mask: radial-gradient(circle, transparent calc(50% - 3px), #000 calc(50% - 2px)); }
-  #remonter .etiquette { position: absolute; bottom: -16px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--doux); }
+  #remonter .etiquette { position: absolute; bottom: -16px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--or); }
+  #remonter.charge { border-color: var(--or); box-shadow: 0 0 18px rgba(255, 207, 110, 0.45); }
   #scan { position: fixed; z-index: 3; pointer-events: none; transform: translate(-50%, -100%); text-align: center; opacity: 0; transition: opacity 0.2s; white-space: nowrap; }
   #scan.vu { opacity: 1; }
   #scan .nom { font-weight: 700; font-size: 13px; letter-spacing: 0.06em; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8); }
@@ -286,12 +288,12 @@
     </div>
     <div class="droite">
       <button id="pause" aria-label="Pause"></button>
-      <div class="soute val-soute">0/10</div>
+      <div class="soute"><span class="val-soute-valeur">0 ₵</span><small>à vendre au navire · soute <span class="val-soute">0/10</span></small></div>
     </div>
   </div>
   <div class="alerte"></div>
   <div class="bas">
-    <button id="remonter" aria-label="Remonter"><span class="anneau"></span><canvas width="60" height="60"></canvas><span class="etiquette">Maintenir</span></button>
+    <button id="remonter" aria-label="Remonter"><span class="anneau"></span><canvas width="60" height="60"></canvas><span class="etiquette">Remonter</span></button>
     <div class="outils">
       <button id="b-lampe" class="rond actif" aria-label="Lampe"><canvas width="60" height="60"></canvas></button>
       <button id="b-special" class="rond" aria-label="Spécial"><span class="recharge"></span><canvas width="60" height="60"></canvas></button>
@@ -304,13 +306,14 @@
 <div id="scan"><div class="nom"></div><div class="barre"><i></i></div></div>
 <div id="stick"><i></i></div>
 <div id="annonces"></div>
-<div id="consigne"><div class="doigt"></div><div class="petit">Glissez pour piloter · la lampe scanne les créatures</div></div>
+<div id="consigne"><div class="doigt"></div><div class="petit">Glissez pour piloter · ramassez le butin · maintenez Remonter pour le vendre</div></div>
 
 <section id="bilan" class="ecran panneau">
   <div class="col entre">
     <div class="petit val-bilan-sur">Plongée terminée</div>
     <div class="titre val-bilan-titre">Remontée réussie</div>
     <div class="carte">
+      <div class="petit" style="margin-bottom: 4px">Vendu au navire</div>
       <div class="lignes val-bilan-lignes"></div>
       <div class="total"><span class="petit">Gain</span><span class="gros val-bilan-total">0</span></div>
     </div>
@@ -396,7 +399,8 @@
     <div class="reglage"><label>Effets <span class="val-effets"></span></label><input type="range" min="0" max="100" step="5" data-reglage="effets"></div>
     <div class="reglage"><label>Qualité</label><div class="choixs" data-reglage="qualite"><button data-v="auto">Auto</button><button data-v="haute">Haute</button><button data-v="eco">Éco</button></div></div>
     <div class="aide">
-      <b>Tactile</b>&#8239;: posez le doigt n'importe où et glissez, le sous-marin part dans cette direction et la lampe éclaire devant lui. Gardez une créature dans le faisceau pour la scanner. Maintenez <b>Remonter</b> pour rentrer avec votre butin.<br>
+      <b>Vendre</b>&#8239;: tout ce que vous ramassez va dans la soute. Maintenez le bouton <b>Remonter</b> (en bas à gauche) une seconde : le sous-marin rentre au navire et tout est vendu automatiquement. Les crédits servent au hangar et à l'atelier.<br>
+      <b>Tactile</b>&#8239;: posez le doigt n'importe où et glissez, le sous-marin part dans cette direction et la lampe éclaire devant lui. Gardez une créature dans le faisceau pour la scanner.<br>
       <b>Souris</b>&#8239;: le sous-marin va vers le pointeur et la lampe le suit, <b>clic gauche</b> sonar, <b>clic droit</b> fusée.<br>
       <b>Clavier</b>&#8239;: flèches ou ZQSD, <b>Espace</b> sonar, <b>F</b> fusée, <b>E</b> outil, <b>L</b> lampe, <b>R</b> maintenu remonter, <b>Échap</b> pause.<br>
       <b>Manette</b>&#8239;: stick gauche, stick droit pour la lampe, <b>A</b> sonar, <b>B</b> fusée, <b>X</b> outil, <b>Y</b> lampe, <b>LB</b> maintenu remonter.
