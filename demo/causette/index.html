@@ -55,6 +55,7 @@
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip { font: inherit; font-size: 14px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; cursor: pointer; }
   .note { font-size: 12px; color: var(--muted); text-align: center; }
+  .note a { color: var(--accent); }
   footer { border-top: 1px solid var(--line); padding: 10px 16px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
   form { width: min(760px, 100%); margin: 0 auto; display: flex; gap: 8px; align-items: flex-end; }
   textarea {
@@ -81,6 +82,7 @@
       <p>Une vraie IA de conversation qui tourne entièrement sur votre appareil, calculée en WebAssembly. Sans compte, sans clé et sans serveur. Une fois chargée, elle marche même en mode avion.</p>
       <div class="models" id="models"></div>
       <p class="note" style="margin:12px 0 0">Le modèle se télécharge une seule fois depuis Hugging Face, puis reste dans votre navigateur. C'est une petite IA : elle peut se tromper, vérifiez ce qui compte.</p>
+      <p class="note" id="engine" style="margin:8px 0 0"></p>
     </div>
     <div class="card" id="loading" hidden>
       <h2 id="loading-title">Téléchargement de l'IA…</h2>
@@ -143,12 +145,15 @@ const SETTINGS = isPhone
 const log = $("log");
 const input = $("input");
 
+const abs = (path) => new URL(path, location.href).href;
 const PATHS = {
-  "single-thread/wllama.wasm": new URL("./wllama/single-thread/wllama.wasm", location.href).href,
-  "multi-thread/wllama.wasm": new URL("./wllama/multi-thread/wllama.wasm", location.href).href,
+  "single-thread/wllama.wasm": abs("./wllama/single-thread/wllama.wasm"),
+  "multi-thread/wllama.wasm": abs("./wllama/multi-thread/wllama.wasm"),
 };
+// ?moteur=v3 tries wllama 3, which can compute on the graphics chip (WebGPU).
+const ENGINE = new URLSearchParams(location.search).get("moteur") === "v3" ? "v3" : "v2";
 
-let wllama = null;
+let engine = null;
 let ctxSize = 0;
 let history = [];
 let busy = false;
@@ -163,6 +168,12 @@ for (const m of MODELS) {
   b.addEventListener("click", () => load(m));
   $("models").append(b);
 }
+const other = new URL(location.href);
+if (ENGINE === "v3") other.searchParams.delete("moteur");
+else other.searchParams.set("moteur", "v3");
+$("engine").innerHTML = ENGINE === "v3"
+  ? `Moteur v3 (expérimental) : calcule sur la puce graphique quand c'est possible. <a href="${other}">Revenir au moteur habituel</a>`
+  : `Moteur habituel, sur le processeur. <a href="${other}">Essayer le moteur v3 sur la puce graphique (expérimental)</a>`;
 
 // ---------- getting the model into the engine ----------
 //
@@ -251,14 +262,22 @@ async function openModel(url, onProgress) {
   return { fromCache: false, source, stopSaving };
 }
 
+function showProgress(loaded, total, fromCache) {
+  const pct = (100 * loaded) / total;
+  $("bar").style.width = `${pct}%`;
+  $("progress-text").textContent = `${fromCache ? "Lecture depuis l'appareil" : "Téléchargement"} · ${fmt(pct)} % · ${fmt(loaded / 1e6)} / ${fmt(total / 1e6)} Mo`;
+}
+
 // A Wllama instance can load a model only once, even if loading failed:
 // every attempt gets a fresh one, and a failed one is shut down to free its memory.
-async function attempt(url, settings) {
-  const opened = await openModel(url, (loaded, total, fromCache) => {
-    const pct = (100 * loaded) / total;
-    $("bar").style.width = `${pct}%`;
-    $("progress-text").textContent = `${fromCache ? "Lecture depuis l'appareil" : "Téléchargement"} · ${fmt(pct)} % · ${fmt(loaded / 1e6)} / ${fmt(total / 1e6)} Mo`;
-  });
+async function shutDown(w) {
+  await Promise.race([w.exit().catch(() => {}), new Promise((r) => setTimeout(r, 2000))]);
+}
+
+// Each attempt returns { label, chat(messages, { maxTokens, signal, onText }) },
+// chat resolving to the whole reply.
+async function attemptV2(url, settings) {
+  const opened = await openModel(url, showProgress);
   const w = new Wllama(PATHS, { suppressNativeLog: true });
   try {
     await w.loadModel([opened.source], {
@@ -266,15 +285,149 @@ async function attempt(url, settings) {
       // The multi-threaded build needs a shared memory that iOS refuses.
       ...(isIOS ? { n_threads: 1 } : {}),
     });
-    return w;
   } catch (e) {
     opened.stopSaving?.();
-    // A cached copy that does not load is dropped, so the next try downloads it again.
-    if (opened.fromCache) await (await openCache())?.delete(url).catch(() => {});
-    await Promise.race([w.exit().catch(() => {}), new Promise((r) => setTimeout(r, 2000))]);
+    await shutDown(w);
     throw e;
   }
+  // Earlier versions kept the model in wllama's OPFS cache: free that space.
+  w.modelManager?.clear().catch(() => {});
+  const threads = w.getNumThreads?.() ?? 1;
+  return {
+    label: `${threads} cœur${threads > 1 ? "s" : ""}`,
+    chat: (messages, { maxTokens, signal, onText }) => w.createChatCompletion(messages, {
+      nPredict: maxTokens,
+      sampling: { temp: 0.7, top_k: 40, top_p: 0.9, penalty_repeat: 1.1 },
+      useCache: true,
+      abortSignal: signal,
+      onNewToken: (_token, _piece, current) => onText(current),
+    }),
+  };
 }
+
+// ---------- wllama 3 (?moteur=v3) ----------
+//
+// Safari has neither JSPI nor 64-bit memory, so wllama 3 runs its "compat"
+// build there. That build asks for a 4 GB shared memory, which iOS refuses
+// ("RangeError: Out of memory"): the page lowers that ceiling to what the
+// model needs. wllama 3 also reads the model piece by piece while loading,
+// so it needs a real Blob, which the Cache API gives back on later visits.
+
+const MIB = 2 ** 20;
+const COMPAT_MEMORY = "maximum:65536,shared:true";
+const hasMemory64 = () => {
+  try {
+    new WebAssembly.Memory({ address: "i64", initial: 1n });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+async function modelBlob(url) {
+  const cache = await openCache();
+  const hit = await cache?.match(url).catch(() => null);
+  const cachedSize = Number(hit?.headers.get("content-length"));
+  if (hit && cachedSize > 0) {
+    $("progress-text").textContent = "Lecture depuis l'appareil…";
+    const blob = await hit.blob();
+    if (blob.size === cachedSize) return blob;
+    await cache.delete(url).catch(() => {});
+  }
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`téléchargement impossible (erreur ${res.status})`);
+  const size = Number(res.headers.get("content-length"));
+  if (!size) throw new Error("téléchargement impossible (taille inconnue)");
+  // Chunks are gathered into Blobs of 16 Mio as they arrive, so the bytes are never held twice.
+  const reader = res.body.getReader();
+  const parts = [];
+  let chunks = [];
+  let pending = 0;
+  let loaded = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (value) {
+      chunks.push(value);
+      pending += value.length;
+      showProgress((loaded += value.length), size, false);
+    }
+    if (pending >= 16 * MIB || (done && pending)) {
+      parts.push(new Blob(chunks));
+      chunks = [];
+      pending = 0;
+    }
+    if (done) break;
+  }
+  if (loaded !== size) throw new Error("téléchargement impossible (fichier incomplet)");
+  const blob = new Blob(parts);
+  cache?.put(url, new Response(blob, { headers: { "content-length": String(size), "content-type": "application/octet-stream" } })).catch(() => {});
+  return blob;
+}
+
+let wllama3 = null;
+const blobs = {};
+async function attemptV3(url, settings) {
+  wllama3 ??= Promise.all([
+    import("./wllama3/index.js"),
+    fetch("./wllama3/compat/wllama.js").then((r) => r.text()),
+  ]);
+  const [{ Wllama: Wllama3 }, compatCode] = await wllama3;
+  // Kept for the next attempt: the copy in the Cache API may still be saving.
+  const blob = await (blobs[url] ??= modelBlob(url).catch((e) => {
+    delete blobs[url];
+    throw e;
+  }));
+  $("progress-text").textContent = "Mise en route du moteur…";
+  // Room for the model, then 512 Mio for the conversation and the computations.
+  const pages = Math.min(65536, Math.ceil((blob.size + 512 * MIB) / 65536));
+  const code = compatCode.replace(COMPAT_MEMORY, `maximum:${pages},shared:true`);
+  // The engine's log says where the layers went (processor or graphics chip).
+  const lines = [];
+  const keep = (...args) => lines.push(args.join(" "));
+  const w = new Wllama3({ default: abs("./wllama3/wllama.wasm") }, {
+    logger: { debug: keep, log: keep, warn: keep, error: (...args) => (keep(...args), console.error(...args)) },
+  });
+  w.setCompat({ wasm: abs("./wllama3/compat/wllama.wasm"), worker: { code } });
+  try {
+    await w.loadModel([blob], { ...settings, n_parallel: 1 });
+    // wllama 3.8 reports success even when llama.cpp could not read the file.
+    if (!(w.getModelMetadata().hparams.nLayer > 0)) {
+      throw new Error(lines.find((l) => /error loading model|failed to load/.test(l))?.trim() ?? "le modèle n'a pas pu être lu");
+    }
+  } catch (e) {
+    await shutDown(w);
+    throw e;
+  }
+  const gpu = lines.map((l) => /offloaded (\d+)\/(\d+) layers to GPU/.exec(l)).find(Boolean);
+  const threads = w.getNumThreads();
+  const compat = !WebAssembly.Suspending || !hasMemory64();
+  return {
+    label: `moteur v3${compat ? " compat" : ""} · ${gpu && +gpu[1] > 0 ? `puce graphique (${gpu[1]}/${gpu[2]} couches)` : `processeur, ${threads} cœur${threads > 1 ? "s" : ""}`}`,
+    chat: async (messages, { maxTokens, signal, onText }) => {
+      let text = "";
+      await w.createChatCompletion({
+        messages,
+        stream: true,
+        max_tokens: maxTokens,
+        temperature: 0.7,
+        top_k: 40,
+        top_p: 0.9,
+        repeat_penalty: 1.1,
+        abortSignal: signal,
+        onData: (chunk) => {
+          const piece = chunk.choices?.[0]?.delta?.content;
+          if (piece) onText((text += piece));
+        },
+      });
+      return text;
+    },
+  };
+}
+
+// wllama 3 tries the graphics chip first, then the processor.
+const LADDER = ENGINE === "v2" ? SETTINGS
+  : navigator.gpu ? [SETTINGS[0], { ...SETTINGS[0], n_gpu_layers: 0 }, { ...SETTINGS[1], n_gpu_layers: 0 }]
+  : SETTINGS.map((s) => ({ ...s, n_gpu_layers: 0 }));
 
 async function load(model) {
   $("welcome").hidden = true;
@@ -286,10 +439,14 @@ async function load(model) {
   const cached = await Promise.all(model.urls.map((u) => cache?.match(u).then(Boolean).catch(() => false) ?? false));
   const urls = [...model.urls.filter((_, i) => cached[i]), ...model.urls.filter((_, i) => !cached[i])];
   outer: for (const url of urls) {
-    for (const settings of SETTINGS) {
+    for (const settings of LADDER) {
       try {
-        if (errors.length) $("loading-title").textContent = "Nouvel essai avec moins de mémoire…";
-        wllama = await attempt(url, settings);
+        if (errors.length) {
+          $("loading-title").textContent = settings.n_gpu_layers === 0 && LADDER[0].n_gpu_layers !== 0
+            ? "Nouvel essai sur le processeur…"
+            : "Nouvel essai avec moins de mémoire…";
+        }
+        engine = await (ENGINE === "v3" ? attemptV3 : attemptV2)(url, settings);
         ctxSize = settings.n_ctx;
         break outer;
       } catch (e) {
@@ -299,19 +456,19 @@ async function load(model) {
         if (/téléchargement|download|fetch|network|load failed/i.test(message)) continue outer;
       }
     }
+    // A saved copy that loads with no settings is dropped, so the next visit downloads it again.
+    await cache?.delete(url).catch(() => {});
+    delete blobs[url];
   }
-  if (!wllama) {
+  if (!engine) {
     $("loading-title").textContent = "Le chargement a échoué";
     $("progress-text").textContent = `${errors[0] ?? "erreur inconnue"}${errors.length > 1 ? ` (puis : ${errors.slice(1).join(" ; ")})` : ""}. Il faut une connexion internet la première fois, et assez de mémoire libre : fermez les autres onglets et réessayez.`;
     return;
   }
   $("loading").hidden = true;
-  // Earlier versions kept the model in wllama's OPFS cache: free that space.
-  wllama.modelManager?.clear().catch(() => {});
-  const threads = wllama.getNumThreads?.() ?? 1;
   $("badge").textContent = "chargée · marche hors ligne";
   $("badge").classList.add("ok");
-  $("stats").textContent = `${model.name} · ${threads} cœur${threads > 1 ? "s" : ""} · mémoire de ${fmt(ctxSize)} jetons · prête en ${fmt((performance.now() - t0) / 1000, 1)} s`;
+  $("stats").textContent = `${model.name} · ${engine.label} · mémoire de ${fmt(ctxSize)} jetons · prête en ${fmt((performance.now() - t0) / 1000, 1)} s`;
   input.disabled = false;
   input.placeholder = "Écrivez votre message…";
   $("send").disabled = false;
@@ -381,12 +538,10 @@ async function send(text) {
   let firstAt = 0;
   let text_ = "";
   try {
-    text_ = await wllama.createChatCompletion([{ role: "system", content: SYSTEM }, ...recent], {
-      nPredict: ctxSize >= 4096 ? 768 : ctxSize >= 2048 ? 512 : 256,
-      sampling: { temp: 0.7, top_k: 40, top_p: 0.9, penalty_repeat: 1.1 },
-      useCache: true,
-      abortSignal: controller.signal,
-      onNewToken: (_token, _piece, current) => {
+    text_ = await engine.chat([{ role: "system", content: SYSTEM }, ...recent], {
+      maxTokens: ctxSize >= 4096 ? 768 : ctxSize >= 2048 ? 512 : 256,
+      signal: controller.signal,
+      onText: (current) => {
         tokens++;
         if (!firstAt) firstAt = performance.now();
         text_ = current;

@@ -127,11 +127,32 @@ test('causette/ ships the chat engine with an iOS-safe single-threaded build', (
   assert.ok(page.includes('n_threads: 1'), 'iOS must be kept on one thread');
   // A Wllama instance cannot load twice ("Module is already initialized"):
   // each attempt must use a fresh instance and shut the failed one down.
-  const attemptBody = page.slice(page.indexOf('async function attempt(url, settings) {'), page.indexOf('async function load(model) {'));
+  const attemptBody = page.slice(page.indexOf('async function attemptV2(url, settings) {'), page.indexOf('// ---------- wllama 3'));
   assert.ok(attemptBody.includes('const w = new Wllama('), 'each attempt must create its own Wllama instance');
   assert.ok(page.includes('w.exit()'), 'a failed instance must be shut down');
   // iOS: reading the model back from OPFS fails ("UnknownError"), so the model
   // is streamed straight into the engine instead of going through wllama's cache.
   assert.ok(page.includes('w.loadModel([opened.source]'), 'the model must be streamed into the engine');
   assert.ok(!page.includes('loadModelFromUrl'), 'loadModelFromUrl goes through OPFS, which fails on iOS');
+});
+
+test('causette/ ?moteur=v3 ships wllama 3 with a Safari build that iOS can allocate', () => {
+  const dir = new URL('../demo/causette/', import.meta.url);
+  for (const f of ['wllama3/index.js', 'wllama3/wllama.wasm', 'wllama3/compat/wllama.wasm', 'wllama3/compat/wllama.js']) {
+    assert.ok(statSync(new URL(f, dir)).size > 0, `causette/${f} missing`);
+  }
+  // Safari has no 64-bit memory: the compat build must be 32-bit.
+  const flags = memoryFlags(readFileSync(new URL('wllama3/compat/wllama.wasm', dir)));
+  assert.notEqual(flags, null, 'no memory found in the compat build');
+  assert.equal(flags & 4, 0, 'the compat build declares a 64-bit memory');
+  // Its glue asks for a 4 GB shared memory, which iOS refuses ("RangeError: Out of memory");
+  // the page lowers that ceiling by replacing this exact text.
+  const page = readFileSync(new URL('index.html', dir), 'utf8');
+  const pattern = /const COMPAT_MEMORY = "([^"]+)";/.exec(page)?.[1];
+  assert.ok(pattern, 'COMPAT_MEMORY missing from index.html');
+  const glue = readFileSync(new URL('wllama3/compat/wllama.js', dir), 'utf8');
+  assert.equal(glue.split(pattern).length - 1, 1, `the compat glue no longer contains "${pattern}" exactly once`);
+  assert.ok(page.includes('worker: { code }'), 'the patched glue must be handed to wllama');
+  // wllama 3.8 reports success when llama.cpp could not read the file.
+  assert.ok(page.includes('hparams.nLayer > 0'), 'a load that read no layers must count as a failure');
 });
