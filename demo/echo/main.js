@@ -431,6 +431,10 @@ function onEvents(ev, h) {
       case EV.CHIME:
         audio.sfx("carillon", { ...place(x, y, z, h), gain: (a ? 1 : 0.6) * Math.min(1.6, run.perks[PERK.chime]) });
         break;
+      case EV.GLINT:
+        // A seal nearby hums: find it by ear.
+        audio.sfx("sceau", { ...place(x, y, z, h), gain: 0.22, pitch: 1.9 });
+        break;
       case EV.PAGE:
         audio.sfx("souvenir", place(x, y, z, h));
         foundPage();
@@ -965,7 +969,7 @@ function loop(now) {
   const beat = Math.exp(-f * 16) + (f > 0.2 ? 0.6 * Math.exp(-(f - 0.2) * 16) : 0);
   fade.v += (fade.to - fade.v) * Math.min(1, dt * 1.6);
   renderer.fade = fade.v;
-  renderer.draw({ x: h[HUD.x], y: h[HUD.eye], z: h[HUD.z], yaw: h[HUD.yaw], pitch: h[HUD.pitch], time: h[HUD.time], danger, beat });
+  renderer.draw({ x: h[HUD.x], y: h[HUD.eye], z: h[HUD.z], yaw: h[HUD.yaw], pitch: h[HUD.pitch], time: h[HUD.time], danger, beat, live: engine.live(h[HUD.time]) });
   adapt(dt);
 }
 

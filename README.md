@@ -217,6 +217,21 @@ Causette rassemble aussi les autres démos d'IA, avec le bouton + :
   - dans Chromium en mode iPhone et sur grand écran : le pilotage au doigt et à la souris, les écrans (navire, hangar, atelier, encyclopédie, contrats, pause, bilan), les cinq zones, et le son qui démarre ;
   - pas encore sur un vrai iPhone.
 
+## Démo : Écho, l'horreur où l'on ne voit que par le son
+
+[`demo/echo/`](demo/echo/) : tout est noir. Chaque son (un pas, une pierre lancée, un claquement de mains, et même un vrai claquement dans le micro) envoie une onde qui dessine le décor en points et en lignes de lumière pendant quelques secondes. Sous une ville enfouie, il faut trouver les sceaux dorés puis la porte, pendant que des créatures aveugles chassent à l'oreille. À jouer au casque.
+
+- **Se déplacer** : au doigt, à gauche on glisse pour marcher (à peine : on est discret, à fond : on court), à droite on glisse pour regarder ; deux boutons, Claquer et Pierre. Sur ordinateur, la souris est capturée : ZQSD ou flèches, Maj pour courir, C pour marcher sans bruit, Espace ou clic droit pour claquer, clic gauche pour lancer une pierre. À la manette, les deux sticks, A pour claquer, B pour lancer.
+- **Le son, c'est la vue et le danger** : un claquement révèle toute la salle, mais il s'entend loin ; courir éclaire devant soi et attire tout ce qui rôde. Les créatures se révèlent en rouge quand elles cliquent, grognent ou courent ; une pierre lancée au loin les attire ailleurs. Quatre espèces : le Rôdeur, le Hurleur dont le cri réveille les autres, le Colosse qui entend battre les cœurs, et le Muet, qu'on ne voit que dans l'écho de sa propre voix.
+- **Cinq profondeurs** de plus en plus grandes : les Caves, les Égouts (l'eau fait sonner chaque pas), les Catacombes, le Sanctuaire et ses salles immenses, l'Abîme dont les murs respirent. Après la cinquième, la descente peut continuer sans fin.
+- **Revenir** : des labyrinthes générés à chaque partie, des créatures qui n'entendent pas tout pareil d'une partie à l'autre, un don à choisir parmi trois entre deux profondeurs (pas de velours, écho persistant, second souffle…), les 24 pages du carnet de la dernière expédition à retrouver, et une descente du jour, la même pour tout le monde.
+- **Ce que fait le WebAssembly** (Rust) : chaque son lance de quelques centaines à 8 000 rayons qui rebondissent sur les murs (miroir sur l'eau et le métal, diffus sur la pierre) ; chaque impact laisse des points qui naissent quand l'onde arrive, à la vitesse du son ralentie, puis s'éteignent. Les points tombés près d'une arête (un coin, le pied d'un mur, le bord d'un objet, les joints des pierres) sont posés sur l'arête elle-même : c'est ce qui dessine les lignes. Les créatures entendent par le chemin le plus court dans les couloirs, pas à vol d'oiseau. Un claquement entier coûte environ 8 ms, réparti sur deux ou trois images ; les points vivent dans un anneau de 524 288 que la carte graphique lit directement.
+- **Le son** est synthétisé en direct par un synthétiseur en Rust/WebAssembly dans un AudioWorklet, en binaural : chaque bruit vient de sa direction (devant, derrière, un peu au-dessus), s'étouffe derrière un mur, et la réverbération suit la taille de la salle.
+- **Ce qui a été testé** :
+  - des tests automatiques vérifient que chaque labyrinthe est ouvert jusqu'à la sortie et à chaque sceau, que la même graine donne la même partie, qu'un claquement pose ses points sur les murs et dessine les arêtes, que les créatures entendent un bruit fort et pas un murmure, que courir fait plus de bruit que marcher, que la porte reste fermée sans les sceaux, la saisie et le second souffle ;
+  - dans Chromium en mode iPhone (debout et couché) et sur grand écran : les écrans, les commandes, une partie jusqu'à la deuxième profondeur ;
+  - pas encore sur un vrai iPhone.
+
 ## Pourquoi un langage « pour agents IA » ?
 
 Un agent qui code travaille en boucle : il écrit, compile, lit les erreurs, corrige, puis vérifie. Clair raccourcit chaque étape de cette boucle.

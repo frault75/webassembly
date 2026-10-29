@@ -308,7 +308,7 @@ export class Renderer {
     gl.bufferData(gl.ARRAY_BUFFER, this.capacity * PF * 4, gl.DYNAMIC_DRAW);
   }
 
-  draw({ x, y, z, yaw, pitch, time, danger = 0, beat = 0 }) {
+  draw({ x, y, z, yaw, pitch, time, danger = 0, beat = 0, live = null }) {
     const gl = this.gl;
     const T = this.targets;
     const proj = perspective(this.fov, T.w / T.h, 0.05, 90);
@@ -327,7 +327,14 @@ export class Renderer {
     gl.uniform1f(p.u.u_px, T.h / (2 * Math.tan(this.fov / 2)));
     gl.uniform1f(p.u.u_far, 46);
     gl.bindVertexArray(this.vao);
-    gl.drawArrays(gl.POINTS, 0, this.capacity);
+    // Only the part of the ring that can still be alive (it may wrap around the end).
+    const cap = this.capacity;
+    const { start, count } = live || { start: 0, count: cap };
+    if (start + count <= cap) gl.drawArrays(gl.POINTS, start, count);
+    else {
+      gl.drawArrays(gl.POINTS, start, cap - start);
+      gl.drawArrays(gl.POINTS, 0, count - (cap - start));
+    }
     gl.disable(gl.BLEND);
     // Bloom.
     const B = T.bloom;

@@ -3,7 +3,7 @@
 
 export const EV = {
   STEP: 1, THROW: 2, IMPACT: 3, CLAP: 4, PEBBLE: 5, SEAL: 6, PAGE: 7, EXIT_OPEN: 8, EXIT_LOCKED: 9, LEVEL_DONE: 10,
-  CLICK: 11, GROWL: 12, SCREAM: 13, CSTEP: 14, GRAB: 15, SURVIVE: 16, DRIP: 17, DEBRIS: 18, CHIME: 19, HUNT: 20, HEARD: 21,
+  CLICK: 11, GROWL: 12, SCREAM: 13, CSTEP: 14, GRAB: 15, SURVIVE: 16, DRIP: 17, DEBRIS: 18, CHIME: 19, HUNT: 20, HEARD: 21, GLINT: 22,
 };
 
 export const HUD = {
@@ -54,7 +54,7 @@ export class Engine {
     p.fill(0);
     p.set(perks.slice(0, 16));
     this.w.init(seed >>> 0, Math.floor(seed / 4294967296) >>> 0, depth, attract ? 1 : 0);
-    this.fresh = true;
+    this.history = [];
   }
 
   input(mx, mz, dyaw, dpitch, pressed, held) {
@@ -72,6 +72,19 @@ export class Engine {
 
   creatures() {
     return this.floats(this.w.creatures_ptr(), this.w.creatures_count() * 6);
+  }
+
+  // The part of the ring that can still be alive: what was written in the last `window` seconds
+  // (a point is born up to 2 s after its sound and lives at most about 13 s).
+  live(time, window = 16) {
+    const total = this.w.points_total();
+    const h = this.history || (this.history = []);
+    if (h.length && time < h[h.length - 1][0]) h.length = 0;
+    h.push([time, total]);
+    while (h.length > 2 && h[1][0] < time - window) h.shift();
+    const count = Math.min(this.capacity, (total - h[0][1]) >>> 0);
+    const head = this.w.points_head();
+    return { start: (head - count + this.capacity) % this.capacity, count };
   }
 
   // The points written this frame: the whole ring and the spans that changed.

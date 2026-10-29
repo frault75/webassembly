@@ -78,6 +78,15 @@ pub extern "C" fn points_ptr() -> *const f32 {
 pub extern "C" fn points_cap() -> u32 {
     echo::POINTS as u32
 }
+// Where the ring is written next, and how many points were ever written (it wraps at 2^32).
+#[no_mangle]
+pub extern "C" fn points_head() -> u32 {
+    game().points.head as u32
+}
+#[no_mangle]
+pub extern "C" fn points_total() -> u32 {
+    game().points.total as u32
+}
 #[no_mangle]
 pub extern "C" fn spans_ptr() -> *const u32 {
     game().points.spans.as_ptr()

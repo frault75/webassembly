@@ -32,6 +32,7 @@ pub mod ev {
     pub const CHIME: f32 = 19.0;
     pub const HUNT: f32 = 20.0;
     pub const HEARD: f32 = 21.0;
+    pub const GLINT: f32 = 22.0;
 }
 
 // The perks the page sends, index by index (1 = no change).
@@ -131,6 +132,7 @@ pub struct Game {
     pub ear: Vec<f32>,
     pub ear_t: f32,
     pub buckets: Buckets,
+    pub last_noise: (f32, f32),
 }
 
 impl Game {
@@ -184,6 +186,7 @@ impl Game {
             ear: Vec::new(),
             ear_t: 0.0,
             buckets: Buckets::new(),
+            last_noise: (-1.0, -1.0),
         };
         // Face the way out of the first room.
         let (ex, ez) = g.level.exit;
@@ -240,6 +243,9 @@ impl Game {
         let mut flow = std::mem::take(&mut self.flow);
         self.level.flow(o.x, o.z, &mut flow);
         let detect = self.perks[perk::DETECT];
+        if source < 0 && loud > 4.0 {
+            self.last_noise = (o.x, o.z);
+        }
         let mut screams: Vec<usize> = Vec::new();
         for (id, c) in self.creatures.iter_mut().enumerate() {
             if id as i32 == source || c.state == st::STUNNED {
@@ -248,7 +254,7 @@ impl Game {
             let (i, j) = self.level.cell_of(c.x, c.z);
             let Some(k) = self.level.idx(i, j) else { continue };
             let d = flow[k];
-            let ears = creatures::stats(c.kind).hearing * if source >= 0 { 1.0 } else { detect };
+            let ears = creatures::stats(c.kind).hearing * c.ears * if source >= 0 { 1.0 } else { detect };
             if !d.is_finite() || d > loud * ears {
                 continue;
             }
@@ -402,10 +408,10 @@ impl Game {
             } else if sneak {
                 (200, 5.5, 2.0, 2.6, 0.55)
             } else {
-                (440, 11.0, 2.8, 7.0, 0.8)
+                (600, 12.0, 3.0, 7.0, 0.9)
             };
             let v = self.perks[perk::STEP_VOLUME];
-            let o = v3(p.x, 0.15, p.z);
+            let o = v3(p.x, 0.35, p.z);
             let noise = if run { 1.0 } else if sneak { 0.2 } else { 0.5 };
             p.noise = p.noise.max(noise);
             self.event(ev::STEP, o.x, o.y, o.z, floor as f32, noise * v * wet);
@@ -544,12 +550,13 @@ impl Game {
             c.timer -= dt;
             c.click_t -= dt;
             c.alert = (c.alert - dt * 0.2).max(0.0);
-            let pace = match c.state {
-                st::HUNT => s.hunt,
-                st::INVESTIGATE => s.search,
-                st::WANDER => s.wander,
-                _ => 0.0,
-            };
+            let pace = c.pace
+                * match c.state {
+                    st::HUNT => s.hunt,
+                    st::INVESTIGATE => s.search,
+                    st::WANDER => s.wander,
+                    _ => 0.0,
+                };
             match c.state {
                 st::STUNNED | st::LISTEN => {
                     c.speed = approach(c.speed, 0.0, dt * 4.0);
@@ -560,13 +567,28 @@ impl Game {
                 }
                 _ => {
                     if c.state == st::WANDER && (c.timer <= 0.0 || c.flow.is_empty()) {
-                        // Somewhere else to prowl.
-                        let r = self.level.rooms[self.rng.int(0, self.level.rooms.len() as i32 - 1) as usize];
+                        // Somewhere else to prowl: a room at random, or, for the stalkers, the
+                        // one nearest to where you last made a noise.
+                        let rooms = &self.level.rooms;
+                        let r = if self.last_noise.0 >= 0.0 && self.rng.f() < c.stalker {
+                            let (nx, nz) = self.last_noise;
+                            *rooms.iter().min_by(|a, b| {
+                                let (ax, az) = a.center();
+                                let (bx, bz) = b.center();
+                                ((ax - nx).powi(2) + (az - nz).powi(2)).partial_cmp(&((bx - nx).powi(2) + (bz - nz).powi(2))).unwrap_or(std::cmp::Ordering::Equal)
+                            }).unwrap()
+                        } else {
+                            rooms[self.rng.int(0, rooms.len() as i32 - 1) as usize]
+                        };
                         let (tx, tz) = r.center();
                         c.tx = tx + self.rng.range(-1.0, 1.0);
                         c.tz = tz + self.rng.range(-1.0, 1.0);
                         self.level.flow(c.tx, c.tz, &mut c.flow);
                         c.timer = self.rng.range(12.0, 25.0);
+                    } else if c.state == st::WANDER && self.rng.f() < dt * 0.05 {
+                        // Now and then it stops dead, and listens.
+                        c.state = st::LISTEN;
+                        c.timer = self.rng.range(1.5, 3.5) * c.patience;
                     }
                     let left = c.walk(&self.level, dt, pace);
                     if left < 0.6 {
@@ -574,18 +596,19 @@ impl Game {
                             out.push((ev::GROWL, v3(c.x, 1.4 * c.scale, c.z), id as i32, 0, 0.0, 0.0));
                         }
                         c.state = st::LISTEN;
-                        c.timer = self.rng.range(2.0, 4.5);
+                        c.timer = self.rng.range(2.0, 4.5) * c.patience;
                     }
                 }
             }
             // Its voice: clicks to see, steps when it runs.
             let head = v3(c.x + c.heading.sin() * 0.25, 1.55 * c.scale, c.z + c.heading.cos() * 0.25);
             if c.kind != ck::MUET && c.click_t <= 0.0 {
-                c.click_t = match c.state {
-                    st::HUNT => self.fx.range(0.7, 1.1),
-                    st::INVESTIGATE | st::LISTEN => self.fx.range(1.1, 1.9),
-                    _ => self.fx.range(2.4, 4.6),
-                };
+                c.click_t = (1.0 + c.stalker)
+                    * match c.state {
+                        st::HUNT => self.fx.range(0.7, 1.1),
+                        st::INVESTIGATE | st::LISTEN => self.fx.range(1.1, 1.9),
+                        _ => self.fx.range(2.4, 4.6),
+                    };
                 if c.kind == ck::COLOSSE {
                     if self.fx.chance(0.35) {
                         out.push((ev::GROWL, head, id as i32, 900, 16.0, 0.9));
@@ -664,6 +687,7 @@ impl Game {
             self.glint_t = 1.6;
             let near: Vec<(f32, f32)> = self.seals.iter().filter(|s| s.2 && (s.0 - px).powi(2) + (s.1 - pz).powi(2) < 13.0 * 13.0).map(|s| (s.0, s.1)).collect();
             for (x, z) in near {
+                self.event(ev::GLINT, x, 1.0, z, 0.0, 0.0);
                 self.sound(v3(x, 1.0, z), 36, 2.6, 0, 1.6, tint::GOLD, 0.9, 0.0, -2);
             }
         }

@@ -42,6 +42,11 @@ pub struct Creature {
     pub scale: f32,
     pub breath: f32,
     pub alert: f32,
+    // Its temper, drawn when it is born: no two hunt the same way.
+    pub ears: f32,     // how far it hears, times its kind's
+    pub pace: f32,     // how fast it moves, times its kind's
+    pub patience: f32, // how long it stands and listens
+    pub stalker: f32,  // 0..1: how often it prowls toward your last noise, and how little it clicks
 }
 
 pub struct Stats {
@@ -80,6 +85,10 @@ impl Creature {
             scale: if kind == kind::COLOSSE { 1.55 } else { rng.range(0.92, 1.08) },
             breath: 0.0,
             alert: 0.0,
+            ears: rng.range(0.8, 1.3),
+            pace: rng.range(0.9, 1.12),
+            patience: rng.range(0.6, 1.8),
+            stalker: rng.f() * rng.f(),
         }
     }
 
