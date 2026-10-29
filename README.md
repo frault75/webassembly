@@ -117,6 +117,15 @@ Comme pour la retouche, il suffit de copier le dossier tel quel sur l'hébergeme
 - **Un exemple** est fourni : le règlement fictif d'une médiathèque, en PDF, pour essayer sans document sous la main.
 - **Ce qui a été testé** : la lecture du PDF d'exemple par pdf.js et la recherche, avec de vraies questions dont le passage attendu est vérifié (tests automatiques) ; tout le parcours dans la page en mode iPhone simulé, avec le mini-modèle de test. Les réponses du vrai modèle n'ont pas pu être essayées ici.
 
+## Démo : Causette code, une IA qui programme des jeux en Clair
+
+[`demo/code/`](demo/code/) : on décrit un petit jeu (« des balles qui rebondissent », « un vaisseau qui évite des astéroïdes »…). Une petite IA l'écrit en Clair, le compilateur lui renvoie chaque erreur avec la correction à faire, elle corrige, et le jeu tourne aussitôt en WebAssembly. On peut ensuite demander des modifications, ou retoucher le code à la main.
+
+- **La boucle** ([`demo/code/agent.js`](demo/code/agent.js)) : l'IA reçoit un aide-mémoire de Clair et un programme complet en exemple (environ 2 800 caractères en tout). Après chaque essai, les erreurs du compilateur, avec leur indice, lui sont renvoyées, jusqu'à 4 essais. C'est exactement l'usage pour lequel Clair a été conçu : des erreurs assez précises pour qu'une IA les corrige seule.
+- **L'IA** : Qwen 2.5 Coder (licence Apache 2.0), 0,5 milliard de paramètres sur téléphone, 1,5 milliard sur ordinateur, via le moteur partagé de [`demo/llm/`](demo/llm/), avec une mémoire de 4 096 jetons.
+- **Sur téléphone** : des flèches et une touche Espace apparaissent sous le jeu quand le programme lit le clavier.
+- **Ce qui a été testé** : la boucle de correction avec des réponses préparées (tests automatiques : l'erreur et sa correction exacte sont bien renvoyées, l'IA abandonne proprement après 4 essais) ; toute la page en mode iPhone simulé avec le mini-modèle de test, y compris les flèches tactiles et l'affichage des erreurs d'exécution. La qualité du code écrit par le vrai modèle n'a pas pu être mesurée ici : une petite IA réussit les jeux simples, moins les compliqués.
+
 ## Pourquoi un langage « pour agents IA » ?
 
 Un agent qui code travaille en boucle : il écrit, compile, lit les erreurs, corrige, puis vérifie. Clair raccourcit chaque étape de cette boucle.
