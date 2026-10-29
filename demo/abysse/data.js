@@ -2,11 +2,11 @@
 // what can be brought back, the relics of the deep, the contracts.
 
 export const ZONES = [
-  { name: "Le Récif", from: 0, text: "Lumière, coraux, bancs de poissons." },
-  { name: "La Pente", from: 150, text: "Forêts de kelp et requins." },
-  { name: "Le Crépuscule", from: 500, text: "Le soleil s'éteint, la vie s'allume." },
-  { name: "Les Abysses", from: 1200, text: "Noir total, cheminées brûlantes." },
-  { name: "La Fosse", from: 2500, text: "Ce qui vit ici n'a jamais vu de lumière." },
+  { name: "Le Récif", from: 0, first: 0, text: "Lumière, coraux, bancs de poissons." },
+  { name: "La Pente", from: 150, first: 400, text: "Forêts de kelp et requins." },
+  { name: "Le Crépuscule", from: 500, first: 1500, text: "Le soleil s'éteint, la vie s'allume." },
+  { name: "Les Abysses", from: 1200, first: 4000, text: "Noir total, cheminées brûlantes." },
+  { name: "La Fosse", from: 2500, first: 10000, text: "Ce qui vit ici n'a jamais vu de lumière." },
 ];
 
 // Index = the engine's species id.
@@ -137,3 +137,11 @@ export function scanReward(zone, first, variant) {
   if (first) return Math.round(100 * Math.pow(1 + zone, 1.5)) + (variant ? 600 : 0);
   return 10 * (1 + zone) + (variant ? 150 : 0);
 }
+
+// Encyclopedia milestones: species scanned → bonus.
+export const MILESTONES = [
+  { n: 7, reward: 1000 },
+  { n: 14, reward: 3000 },
+  { n: 21, reward: 8000 },
+  { n: 28, reward: 20000 },
+];

@@ -6,7 +6,7 @@
 import { loadEngine, EV, HUD, STAT, BTN } from "./engine.js";
 import { Renderer } from "./render.js";
 import { buildAtlas, frameToCanvas } from "./atlas.js";
-import { ZONES, SPECIES, VARIANTS, SUBS, UPGRADES, UPGRADE_COST, ITEMS, RELICS, CONTRACTS, scanReward } from "./data.js";
+import { ZONES, SPECIES, VARIANTS, SUBS, UPGRADES, UPGRADE_COST, ITEMS, RELICS, CONTRACTS, MILESTONES, scanReward } from "./data.js";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -230,7 +230,7 @@ function startDive(daily = false) {
   const { array, s } = statsFor(save.sub);
   engine.init(seed, array, false);
   engine.step(0);
-  dive = { seed, daily, stats: s, scans: [], newSpecies: [], credits: 0, crystals: 0, chests: 0, relics: [], hurtAt: -1, zone: 0, pickups: 0, tipT: 6 };
+  dive = { seed, daily, stats: s, scans: [], newSpecies: [], credits: 0, crystals: 0, chests: 0, relics: [], hurtAt: -1, zone: 0, pickups: 0, tipT: 6, bonus: [] };
   mode = "plongee";
   paused = false;
   input.stick = null;
@@ -305,6 +305,13 @@ function onEvents(ev) {
         dive.scans.push(a);
         if (first) dive.newSpecies.push(a);
         floatGain(`+${fmt(reward)}`, x, y - 20);
+        // Encyclopedia milestones.
+        const ms = MILESTONES.find((q) => q.n === codexCount());
+        if (first && ms) {
+          dive.credits += ms.reward;
+          dive.bonus.push([`Encyclopédie · ${ms.n} espèces`, ms.reward]);
+          setTimeout(() => announce("Encyclopédie", `${ms.n} espèces`, `Prime de l'Institut : ${fmt(ms.reward)} crédits`, "or"), 3800);
+        }
         if (first || rareNew) {
           announce(rareNew ? `Variante rare · ${VARIANTS[b]}` : "Nouvelle espèce", sp.name, sp.text.split(".")[0] + ".", rareNew ? "or" : "");
           audio.sfx(rareNew ? "rare" : "decouverte");
@@ -364,7 +371,15 @@ function onEvents(ev) {
       case EV.ZONE: {
         const z = ZONES[a];
         dive.zone = a;
-        announce(`${fmt(z.from)} m`, z.name, z.text);
+        save.zones = save.zones ?? [true];
+        if (!save.zones[a]) {
+          // The first time down here: the Institute pays for the record.
+          save.zones[a] = true;
+          store();
+          dive.credits += z.first;
+          dive.bonus.push([`Première descente · ${z.name}`, z.first]);
+          announce(`Première descente · ${fmt(z.from)} m`, z.name, `${z.text} Prime : ${fmt(z.first)} crédits.`, "or");
+        } else announce(`${fmt(z.from)} m`, z.name, z.text);
         audio.sfx("zone");
         audio.music("plongee", { zone: a, seed: dive.seed & 0xffff });
         break;
@@ -478,7 +493,9 @@ function endDive(state) {
     rows.push(`<div class="l ${keep ? "" : "perdu"}" data-icone="${ITEMS[item].icon}"><canvas width="56" height="56"></canvas><span><b>${ITEMS[item].name}</b>${g.n > 1 ? ` × ${g.n}` : ""}</span><span class="v">${fmt(g.v * keep)}</span></div>`);
   }
   if (keep === 0.5 && groups.size) rows.push(`<div class="l"><span></span><span>La bouée n'a sauvé que la moitié du butin</span><span></span></div>`);
-  if (dive.credits) rows.push(`<div class="l" data-icone="ic_scan"><canvas width="56" height="56"></canvas><span><b>Données de scan</b> · ${dive.scans.length}</span><span class="v">${fmt(dive.credits)}</span></div>`);
+  const bonusTotal = dive.bonus.reduce((t, b) => t + b[1], 0);
+  if (dive.credits - bonusTotal) rows.push(`<div class="l" data-icone="ic_scan"><canvas width="56" height="56"></canvas><span><b>Données de scan</b> · ${dive.scans.length}</span><span class="v">${fmt(dive.credits - bonusTotal)}</span></div>`);
+  for (const [label, v] of dive.bonus) rows.push(`<div class="l" data-icone="ic_tresor"><canvas width="56" height="56"></canvas><span><b>${label}</b></span><span class="v">${fmt(v)}</span></div>`);
   if (depthBonus) rows.push(`<div class="l" data-icone="ic_profondeur"><canvas width="56" height="56"></canvas><span><b>Prime de profondeur</b> · ${fmt(depth)} m</span><span class="v">${fmt(depthBonus)}</span></div>`);
   for (const c of finished) rows.push(`<div class="l" data-icone="ic_contrat"><canvas width="56" height="56"></canvas><span><b>Contrat</b> · ${contractText(c)}</span><span class="v">${fmt(c.reward)}</span></div>`);
   if (!rows.length) rows.push(`<div class="l"><span></span><span>Rien rapporté cette fois.</span><span></span></div>`);

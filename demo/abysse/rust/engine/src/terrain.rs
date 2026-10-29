@@ -196,7 +196,7 @@ impl Terrain {
         }
         // The way down never closes: the middle of a passage, or both sides of an island.
         if m < MAX_M - 40.0 && m > 40.0 {
-            if (wide < 0.6 && dx < hw * 0.3) || (wide > 0.4 && (dx - hw * 0.68).abs() < 30.0) {
+            if (wide < 0.6 && dx < (hw * 0.3).max(28.0)) || (wide > 0.4 && (dx - hw * 0.68).abs() < 30.0) {
                 f = f.min(-0.25);
             }
         }

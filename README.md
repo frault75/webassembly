@@ -199,6 +199,20 @@ Causette rassemble aussi les autres démos d'IA, avec le bouton + :
   - dans Chromium en mode iPhone : le pilotage au doigt (vrais événements tactiles), la bombe à deux doigts, une partie complète (boss, bilan, récompense, secteur suivant, fin), le clavier, et la musique qui démarre.
   - Pas encore sur un vrai iPhone.
 
+## Démo : Abysse, une plongée dans les grands fonds
+
+[`demo/abysse/`](demo/abysse/) : un mini-sous-marin quitte le navire L'Albatros et descend dans une grotte sous-marine de 4 000 m, différente à chaque plongée. Le monde, sa faune et ses courants sont simulés en Rust compilé en WebAssembly ; la musique aussi.
+
+- **Piloter** : on pose le doigt n'importe où et on glisse, le sous-marin part dans cette direction et sa lampe éclaire devant lui. À la souris, il va vers le pointeur ; au clavier, flèches ou ZQSD ; à la manette, un stick pour avancer, l'autre pour la lampe.
+- **La lampe** fait tout : elle révèle la roche, scanne les créatures qu'on garde dans le faisceau (elles entrent dans l'encyclopédie et rapportent des crédits), mais elle attire aussi les prédateurs. Le sonar dessine les parois et signale trésors et dangers ; une fusée éclairante distrait un requin ; éteindre la lampe et couper le moteur rend discret.
+- **Cinq zones** de plus en plus noires : le Récif ensoleillé, la Pente et ses forêts de kelp, le Crépuscule où la vie s'allume, les Abysses et leurs cheminées brûlantes, la Fosse où vit le Léviathan. 28 espèces (bancs de poissons, méduses, calmars, baudroies à leurre, siphonophores, dragons noirs, isopodes…) et leurs variantes rares (albinos, lumineuses, géantes).
+- **Le dilemme** : chaque plongée ramène coquillages, perles, cristaux, minerai, amphores, coffres d'épaves et reliques des Veilleurs, mais il faut décider quand remonter. La batterie s'épuise, et sous sa profondeur maximale la coque se fissure. Un naufrage perd tout le butin ; une remontée d'urgence n'en sauve que la moitié.
+- **Revenir** : cinq sous-marins à acheter (Luciole, Marlin et sa poussée, Foreuse qui creuse la roche, Sonde et son impulsion électrique, Abysse pour toucher le fond), six améliorations chacun ; la coque décide jusqu'où l'on peut descendre. Une encyclopédie à compléter avec ses primes, vingt reliques nommées, une prime pour chaque première descente dans une zone, trois contrats par jour et une plongée du jour, la même pour tout le monde.
+- **Ce que fait le WebAssembly** : la grotte est générée morceau par morceau pendant la descente, avec un champ de distance exact à la roche (transformée de Felzenszwalb, affinée par la densité continue) ; il sert aux collisions, aux créatures qui évitent les parois, au sonar et, sur la carte graphique, à la forme de la roche et aux ombres de la lampe. Un fluide (Stam) suit la caméra : l'hélice, les créatures et les cheminées le remuent, il soulève le limon et porte le plancton qui s'illumine quand l'eau bouge. Jusqu'à 3 200 poissons en bancs (boids sur une grille), des chasseurs qui guettent la lumière, le Léviathan qui ne passe pas dans les boyaux étroits. Une image de simulation coûte environ 1 ms sur un ordinateur de bureau.
+- **Le rendu** (WebGL2) : la roche est sculptée à partir du champ de distance (relief, strates, fissures, veines minérales qui luisent dans les grands fonds), éclairée par la lampe avec des ombres douces, par le soleil près de la surface (rayons coupés par la roche, caustiques) et par la vie des abysses. Le faisceau traverse une eau où la neige marine scintille, la couleur de l'eau et des créatures change avec la profondeur, puis halo lumineux, vignette et effets de pression.
+- **Les graphismes** ne sont pas des images : `atlas.js` dessine chaque sous-marin, créature, décor et icône au chargement, en trois couches (couleur, lumière émise, relief).
+- **La musique** est composée en direct par un synthétiseur en Rust/WebAssembly dans un AudioWorklet ; elle s'assombrit avec la profondeur et se tend quand un prédateur chasse.
+
 ## Pourquoi un langage « pour agents IA » ?
 
 Un agent qui code travaille en boucle : il écrit, compile, lit les erreurs, corrige, puis vérifie. Clair raccourcit chaque étape de cette boucle.

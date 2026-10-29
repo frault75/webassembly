@@ -473,7 +473,7 @@ fn special(g: &mut Game, buttons: u32, dt: f32) {
                 let (tx, ty) = (g.sub.x + f * (g.sub.w * 0.55) + g.sub.vx * 0.05, g.sub.y + g.sub.vy * 0.05);
                 if g.sub.drill_t <= 0.0 {
                     g.sub.drill_t = 0.07;
-                    let removed = g.terrain.carve(tx, ty, 13.0);
+                    let removed = g.terrain.carve(tx, ty, g.sub.radius + 5.0);
                     if removed > 0 {
                         g.shake = g.shake.max(1.2);
                         for _ in 0..4 {
