@@ -33,6 +33,7 @@ header {
 
 header h1 { margin: 0; font-size: 22px; letter-spacing: 0.02em; }
 header p { margin: 0; color: var(--muted); flex: 1; min-width: 240px; }
+header nav { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 header a { color: var(--accent); }
 
 main {
