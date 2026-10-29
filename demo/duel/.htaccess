@@ -1,0 +1,2 @@
+# Apache (most shared hosts): the right type for WebAssembly. No special headers needed.
+AddType application/wasm .wasm

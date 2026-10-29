@@ -155,6 +155,18 @@ Causette rassemble aussi les autres démos d'IA, avec le bouton + :
 - **Mesures** (Chromium, processeur à 4 cœurs) : 82 s de calcul par minute de musique avec 3 workers, 188 s avec un seul ; compter plusieurs minutes pour une chanson sur téléphone, écran allumé. Sur un mélange test (voix parlée sur du jazz), 88 % de l'énergie de la voix arrive dans la piste voix ; voix + musique redonnent exactement l'original.
 - **Réutilisable** : `demo/karaoke/separate.js` est un module sans DOM (`separate()`, `toWav()`, `release()`), utilisé aussi par Causette.
 
+## Démo : Duel IA, bats l'IA avec ta caméra
+
+[`demo/duel/`](demo/duel/) : des mini-jeux contre un avatar, l'écran coupé en deux (en haut l'avatar dans sa pièce, en bas ta caméra ; côte à côte en paysage). La reconnaissance d'images tourne sur l'appareil : rien n'est envoyé.
+
+- **Chasse aux objets** (caméra arrière) : un objet est demandé (une tasse, un stylo, une télé…) ; trouve-le chez toi et vise-le, pendant que l'avatar scanne les objets de sa pièce avec sa tablette. Deux modèles se relaient : un détecteur d'objets (EfficientDet-Lite0, 80 classes) et une reconnaissance d'images au centre de l'écran (EfficientNet-Lite0, 1 000 classes), pour 30 objets du quotidien ; il faut 3 détections d'affilée pour valider.
+- **Ping-pong tête** (caméra avant) : ta raquette suit ton nez (détecteur de visage BlazeFace), celle de l'avatar suit la balle.
+- **Imite la pose** (caméra avant) : l'avatar annonce une pose et commence à la faire ; copie-la avant lui (squelette du corps, Pose Landmarker). 7 poses, reconnues par des règles mesurées en largeurs d'épaules.
+- **Attrape les étoiles** (caméra avant) : touche les étoiles qui tombent du bout des doigts (Hand Landmarker), pendant que l'avatar attrape les siennes.
+- **Trois niveaux** d'avatar : Débutant, Malin, Champion.
+- **Le moteur** : MediaPipe de Google (licence Apache 2.0), en WebAssembly à mémoire ordinaire de 32 bits, comme l'iPhone l'exige ; chaque jeu ne charge que ses modèles (0,2 à 10 Mo). Les modèles 8 bits tournent sur le processeur, les autres sur la puce graphique quand c'est possible.
+- **Ce qui a été testé** : chaque jeu dans Chromium en mode iPhone, avec des photos de test de Google en guise de caméra : les objets d'une planche de photos (chaise, ordinateur portable, ballon, guitare, montre) sont reconnus, le visage d'un portrait guide la raquette, la pose « bras en croix » d'une photo de yoga est reconnue (et aucune autre), les bouts des doigts d'une photo de main attrapent des étoiles. Pas encore sur un vrai iPhone.
+
 ## Pourquoi un langage « pour agents IA » ?
 
 Un agent qui code travaille en boucle : il écrit, compile, lit les erreurs, corrige, puis vérifie. Clair raccourcit chaque étape de cette boucle.
