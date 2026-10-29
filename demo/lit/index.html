@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0b0d14">
+<title>Causette lit · discutez avec vos documents</title>
+<meta name="description" content="Posez des questions à un PDF : une IA lit le document et vous répond en citant les pages. Tout se passe sur votre appareil, le document n'est envoyé nulle part.">
+<style>
+  :root {
+    --bg: #0b0d14;
+    --panel: #141826;
+    --panel-2: #1b2033;
+    --line: #2a3048;
+    --text: #eef0fa;
+    --muted: #9aa1c0;
+    --accent: #7c5cff;
+    --me: #2b2f4a;
+    --ok: #3fd18b;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+  body { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; height: 100dvh; }
+  header { display: flex; align-items: center; gap: 10px; padding: 10px 16px; padding-top: max(10px, env(safe-area-inset-top)); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 19px; }
+  #badge { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; }
+  #badge.ok { color: var(--ok); border-color: rgba(63, 209, 139, 0.4); }
+  #stats { margin-left: auto; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  main { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .wrap { width: min(760px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+  .card h2 { margin: 0 0 6px; font-size: 22px; }
+  .card h3 { margin: 14px 0 8px; font-size: 16px; }
+  .card p { margin: 0 0 12px; color: var(--muted); }
+  .models { display: grid; gap: 10px; }
+  .model {
+    text-align: left; width: 100%; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+    color: var(--text); font: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 2px;
+  }
+  .model:hover { border-color: var(--accent); }
+  .model b { font-size: 16px; }
+  .model span { font-size: 13px; color: var(--muted); }
+  .model.done { border-color: rgba(63, 209, 139, 0.5); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .bar { height: 8px; border-radius: 4px; background: var(--panel-2); overflow: hidden; margin-top: 10px; }
+  .bar div { height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
+  .status { font-size: 14px; color: var(--muted); margin-top: 8px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .status.ok { color: var(--ok); }
+  .msg { max-width: 88%; padding: 10px 14px; border-radius: 16px; white-space: normal; overflow-wrap: anywhere; }
+  .msg.user { align-self: flex-end; background: var(--me); border-bottom-right-radius: 4px; }
+  .msg.assistant { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+  .msg code { background: rgba(255, 255, 255, 0.08); padding: 1px 5px; border-radius: 5px; font-size: 0.92em; }
+  .msg ul { margin: 4px 0; padding-left: 20px; }
+  .msg p { margin: 0 0 8px; }
+  .msg p:last-child { margin-bottom: 0; }
+  .sources { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  .sources details { margin-top: 4px; }
+  .sources summary { cursor: pointer; color: var(--text); }
+  .sources blockquote { margin: 6px 0 0; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--panel-2); border-radius: 6px; }
+  mark { background: rgba(124, 92, 255, 0.35); color: inherit; border-radius: 3px; }
+  .cursor::after { content: "▍"; animation: blink 1s steps(2) infinite; color: var(--accent); }
+  @keyframes blink { 50% { opacity: 0; } }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { font: inherit; font-size: 14px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; cursor: pointer; }
+  .note { font-size: 12px; color: var(--muted); text-align: center; }
+  footer { border-top: 1px solid var(--line); padding: 10px 16px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  form { width: min(760px, 100%); margin: 0 auto; display: flex; gap: 8px; align-items: flex-end; }
+  textarea {
+    flex: 1; resize: none; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 10px 14px; max-height: 40dvh; min-height: 46px; outline: none;
+  }
+  textarea:focus { border-color: var(--accent); }
+  button.send, button.ghost, label.ghost { font: inherit; border-radius: 12px; padding: 10px 16px; min-height: 46px; cursor: pointer; border: 1px solid var(--accent); }
+  button.send { background: var(--accent); color: #fff; font-weight: 600; }
+  button.ghost, label.ghost { background: transparent; color: var(--text); border-color: var(--line); display: inline-flex; align-items: center; }
+  label.ghost input { display: none; }
+  button:disabled { opacity: 0.45; cursor: default; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Causette lit</h1>
+  <span id="badge">pas encore prête</span>
+  <span id="stats"></span>
+</header>
+<main id="chat">
+  <div class="wrap" id="log">
+    <div class="card" id="setup">
+      <h2>Posez des questions à vos documents</h2>
+      <p>Donnez un PDF (contrat, notice, cours, règlement…) : une IA le lit et répond à vos questions en citant les pages. Tout se passe sur votre appareil, le document n'est envoyé nulle part.</p>
+      <h3>1. Le document</h3>
+      <div class="row">
+        <label class="ghost">Choisir un PDF<input type="file" id="file" accept="application/pdf,.pdf,.txt,.md,text/plain"></label>
+        <button type="button" class="ghost" id="example">Essayer avec un exemple</button>
+      </div>
+      <div class="status" id="doc-status"></div>
+      <h3>2. L'IA</h3>
+      <div class="models" id="models"></div>
+      <div id="loading" hidden>
+        <div class="bar"><div id="bar"></div></div>
+        <div class="status" id="progress-text"></div>
+        <div class="note" id="detail" style="text-align:left;margin-top:6px;overflow-wrap:anywhere"></div>
+      </div>
+      <p class="note" style="margin:12px 0 0">Le modèle (Qwen 2.5) se télécharge une seule fois depuis Hugging Face, puis reste dans votre navigateur ; c'est le même que celui de Causette. C'est une petite IA : elle peut se tromper, vérifiez dans les passages cités.</p>
+    </div>
+  </div>
+</main>
+<footer>
+  <form id="form">
+    <textarea id="input" rows="1" placeholder="Choisissez d'abord un document et une IA" disabled></textarea>
+    <button type="submit" class="send" id="send" disabled>Envoyer</button>
+  </form>
+</footer>
+
+<script type="module">
+import { loadModel, describeEngine, QWEN } from "../llm/llm.js";
+import { passages, index, search, words } from "./search.js";
+import * as pdfjs from "./pdfjs/pdf.min.mjs";
+
+pdfjs.GlobalWorkerOptions.workerSrc = new URL("./pdfjs/pdf.worker.min.mjs", import.meta.url).href;
+
+const SYSTEM = "Tu es Causette. Tu réponds en français, uniquement à partir des extraits du document qui te sont donnés. Si la réponse n'y est pas, dis que le document ne le précise pas. Indique la page entre crochets, par exemple [p. 2]. Sois bref et précis.";
+const SUGGESTIONS = ["De quoi parle ce document ?", "Quels sont les points importants ?", "Y a-t-il des dates ou des montants ?"];
+const EXAMPLE_QUESTIONS = ["Combien de documents peut-on emprunter ?", "Combien coûte une impression en couleur ?", "Peut-on venir avec son chien ?"];
+
+const $ = (id) => document.getElementById(id);
+const fmt = (v, d = 0) => v.toLocaleString("fr-FR", { maximumFractionDigits: d, minimumFractionDigits: d });
+const log = $("log");
+const input = $("input");
+
+let doc = null; // { name, pages, index, list }
+let engine = null;
+let last = null; // the previous exchange, for follow-up questions
+let busy = false;
+let controller = null;
+let exampleUsed = false;
+
+// ---------- the document ----------
+
+async function readPdf(bytes, onPage) {
+  const task = pdfjs.getDocument({ data: bytes, isEvalSupported: false, verbosity: 0 });
+  const pdf = await task.promise;
+  const pages = [];
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const page = await pdf.getPage(n);
+    const content = await page.getTextContent();
+    let text = "";
+    for (const item of content.items) {
+      if (!("str" in item)) continue;
+      text += item.str;
+      text += item.hasEOL ? "\n" : item.str.endsWith(" ") ? "" : " ";
+    }
+    pages.push({ page: n, text });
+    page.cleanup();
+    onPage(n, pdf.numPages);
+  }
+  await task.destroy();
+  return pages;
+}
+
+async function useDocument(name, bytes, isText) {
+  const status = $("doc-status");
+  status.classList.remove("ok");
+  status.textContent = "Lecture du document…";
+  let pages;
+  try {
+    pages = isText
+      ? [{ page: 1, text: new TextDecoder().decode(bytes) }]
+      : await readPdf(bytes, (n, total) => (status.textContent = `Lecture du document · page ${n} sur ${total}`));
+  } catch (e) {
+    status.textContent = `Ce document n'a pas pu être lu (${e.message}).`;
+    return;
+  }
+  const list = passages(pages);
+  const wordCount = pages.reduce((n, p) => n + p.text.split(/\s+/).filter(Boolean).length, 0);
+  if (wordCount < 20) {
+    status.textContent = "Ce document ne contient presque pas de texte : c'est sans doute un scan (une image). Causette ne lit que le texte.";
+    return;
+  }
+  doc = { name, pages, list, index: index(list) };
+  status.classList.add("ok");
+  status.textContent = `« ${name} » · ${pages.length} page${pages.length > 1 ? "s" : ""} · ${fmt(wordCount)} mots · ${list.length} passage${list.length > 1 ? "s" : ""}`;
+  ready();
+}
+
+$("file").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file) return;
+  exampleUsed = false;
+  useDocument(file.name, new Uint8Array(await file.arrayBuffer()), /\.(txt|md)$/i.test(file.name) || file.type.startsWith("text/"));
+});
+$("example").addEventListener("click", async () => {
+  exampleUsed = true;
+  const bytes = new Uint8Array(await (await fetch("./exemple.pdf")).arrayBuffer());
+  useDocument("Règlement de la médiathèque (exemple)", bytes, false);
+});
+
+// ---------- the AI ----------
+
+for (const m of [QWEN.fast, QWEN.smart]) {
+  const b = document.createElement("button");
+  b.className = "model";
+  b.innerHTML = `<b>${m.name}</b><span>${m.desc}</span>`;
+  b.addEventListener("click", () => load(m, b));
+  $("models").append(b);
+}
+
+async function load(model, button) {
+  if (engine || busy) return;
+  busy = true;
+  for (const b of document.querySelectorAll(".model")) b.disabled = true;
+  $("loading").hidden = false;
+  const t0 = performance.now();
+  try {
+    engine = await loadModel(model, {
+      onProgress: (loaded, total) => {
+        $("bar").style.width = `${(100 * loaded) / total}%`;
+        $("progress-text").textContent = `Téléchargement · ${fmt((100 * loaded) / total)} % · ${fmt(loaded / 1e6)} / ${fmt(total / 1e6)} Mo`;
+      },
+      onStatus: (text) => ($("progress-text").textContent = text),
+      onRetry: (text) => ($("progress-text").textContent = text),
+      onDetail: (line) => ($("detail").textContent = line),
+      onEngine: (seconds, fraction) => {
+        $("bar").style.width = `${100 * fraction}%`;
+        $("progress-text").textContent = describeEngine(seconds, fraction);
+      },
+    });
+  } catch (e) {
+    $("progress-text").textContent = `Le chargement a échoué : ${e.message}. Il faut une connexion internet la première fois, et assez de mémoire libre : fermez les autres onglets et réessayez.`;
+    $("detail").textContent = "";
+    for (const b of document.querySelectorAll(".model")) b.disabled = false;
+    busy = false;
+    return;
+  }
+  $("bar").parentElement.hidden = true;
+  $("detail").textContent = engine.errors.length ? `Essais précédents : ${engine.errors.join(" ; ")}` : "";
+  $("progress-text").classList.add("ok");
+  $("progress-text").textContent = `${model.name} · ${engine.label} · prête en ${fmt((performance.now() - t0) / 1000, 1)} s`;
+  button.classList.add("done");
+  busy = false;
+  ready();
+}
+
+function ready() {
+  if (!doc || !engine) {
+    $("badge").textContent = doc ? "document lu · choisissez une IA" : engine ? "IA prête · choisissez un document" : "pas encore prête";
+    return;
+  }
+  $("badge").textContent = "prête · marche hors ligne";
+  $("badge").classList.add("ok");
+  $("stats").textContent = "";
+  input.disabled = false;
+  $("send").disabled = false;
+  input.placeholder = "Votre question sur le document…";
+  last = null;
+  note(`Document : « ${doc.name} ». Posez votre question.`);
+  showSuggestions();
+  input.focus();
+}
+
+// ---------- conversation ----------
+
+function escape(s) {
+  return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+}
+
+// A little Markdown: paragraphs, bullet lists, **bold**, `code`.
+function render(text) {
+  const blocks = escape(text.trim()).split(/\n{2,}/);
+  return blocks.map((block) => {
+    const lines = block.split("\n");
+    const inline = (s) => s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
+    if (lines.every((l) => /^\s*([-*•]|\d+[.)])\s+/.test(l))) {
+      return `<ul>${lines.map((l) => `<li>${inline(l.replace(/^\s*([-*•]|\d+[.)])\s+/, ""))}</li>`).join("")}</ul>`;
+    }
+    return `<p>${lines.map(inline).join("<br>")}</p>`;
+  }).join("");
+}
+
+// The passage with the words of the question highlighted.
+function highlight(text, question) {
+  const wanted = new Set(words(question));
+  return escape(text).replace(/[\p{L}\p{N}]+/gu, (w) => (words(w).some((s) => wanted.has(s)) ? `<mark>${w}</mark>` : w));
+}
+
+function bubble(role, html) {
+  const div = document.createElement("div");
+  div.className = `msg ${role}`;
+  div.innerHTML = html;
+  log.append(div);
+  $("chat").scrollTop = $("chat").scrollHeight;
+  return div;
+}
+
+function note(text) {
+  const p = document.createElement("p");
+  p.className = "note";
+  p.textContent = text;
+  log.append(p);
+}
+
+function showSuggestions() {
+  $("suggestions")?.remove();
+  const box = document.createElement("div");
+  box.className = "chips";
+  box.id = "suggestions";
+  for (const s of exampleUsed ? EXAMPLE_QUESTIONS : SUGGESTIONS) {
+    const c = document.createElement("button");
+    c.className = "chip";
+    c.textContent = s;
+    c.addEventListener("click", () => send(s));
+    box.append(c);
+  }
+  log.append(box);
+}
+
+// How many passages fit: about 200 tokens each, leaving room for the answer.
+const passageCount = () => (engine.ctx >= 4096 ? 6 : engine.ctx >= 2048 ? 3 : 2);
+
+async function send(question) {
+  if (busy || !question.trim() || !doc || !engine) return;
+  $("suggestions")?.remove();
+  busy = true;
+  input.value = "";
+  autosize();
+  bubble("user", render(question));
+  // The passages that match the question (and the previous one, for follow-ups);
+  // for a general question with no match, the beginning of the document.
+  const k = passageCount();
+  let found = search(doc.index, `${question} ${last?.question ?? ""}`, k);
+  if (!found.length || found[0].score < 1) found = [...found, ...doc.list.slice(0, k)].filter((p, i, all) => all.findIndex((q) => q.text === p.text) === i).slice(0, k);
+  found.sort((a, b) => a.page - b.page);
+  const extracts = found.map((p) => `[p. ${p.page}] ${p.text}`).join("\n\n");
+  const messages = [
+    { role: "system", content: SYSTEM },
+    ...(last ? [{ role: "user", content: last.question }, { role: "assistant", content: last.answer }] : []),
+    { role: "user", content: `Extraits du document « ${doc.name} » :\n\n${extracts}\n\nQuestion : ${question}` },
+  ];
+  const reply = bubble("assistant", "");
+  const body = document.createElement("div");
+  body.classList.add("cursor");
+  reply.append(body);
+  $("send").textContent = "Stop";
+  controller = new AbortController();
+  const t0 = performance.now();
+  let tokens = 0;
+  let firstAt = 0;
+  let answer = "";
+  $("stats").textContent = "lecture des passages…";
+  try {
+    answer = await engine.chat(messages, {
+      maxTokens: 384,
+      temperature: 0.3,
+      signal: controller.signal,
+      onText: (current) => {
+        tokens++;
+        if (!firstAt) firstAt = performance.now();
+        answer = current;
+        body.innerHTML = render(current);
+        const rate = tokens > 1 ? (tokens - 1) / ((performance.now() - firstAt) / 1000) : 0;
+        $("stats").textContent = `${fmt(rate, 1)} jetons/s · passages lus en ${fmt((firstAt - t0) / 1000, 1)} s`;
+        const chat = $("chat");
+        if (chat.scrollHeight - chat.scrollTop - chat.clientHeight < 120) chat.scrollTop = chat.scrollHeight;
+      },
+    });
+  } catch (e) {
+    if (e?.name !== "WllamaAbortError" && e?.name !== "AbortError") answer += `\n\n(erreur : ${e.message ?? e})`;
+  }
+  body.classList.remove("cursor");
+  body.innerHTML = render(answer || "…");
+  // What the AI was given, to check its answer.
+  const sources = document.createElement("div");
+  sources.className = "sources";
+  sources.innerHTML = `Passages lus : page${new Set(found.map((p) => p.page)).size > 1 ? "s" : ""} ${[...new Set(found.map((p) => p.page))].join(", ")}`;
+  for (const [i, p] of found.entries()) {
+    const d = document.createElement("details");
+    d.innerHTML = `<summary>Extrait ${i + 1} · page ${p.page}</summary><blockquote>${highlight(p.text, question)}</blockquote>`;
+    sources.append(d);
+  }
+  reply.append(sources);
+  last = { question, answer };
+  busy = false;
+  controller = null;
+  $("send").textContent = "Envoyer";
+  showSuggestions();
+}
+
+$("form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (busy) controller?.abort();
+  else send(input.value);
+});
+input.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !matchMedia("(pointer: coarse)").matches) {
+    e.preventDefault();
+    $("form").requestSubmit();
+  }
+});
+function autosize() {
+  input.style.height = "auto";
+  input.style.height = `${Math.min(input.scrollHeight, innerHeight * 0.4)}px`;
+}
+input.addEventListener("input", autosize);
+</script>
+</body>
+</html>

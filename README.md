@@ -107,6 +107,16 @@ Comme pour la retouche, il suffit de copier le dossier tel quel sur l'hébergeme
 - **Les photos** sont réduites à 512 pixels de côté sur téléphone (768 sur ordinateur) avant d'être montrées à l'IA : bien plus rapide, et suffisant pour ce modèle.
 - **Ce qui a été testé** : tout le circuit (recherche des fichiers, téléchargement, lecture hors ligne à la visite suivante, photo, questions enchaînées), en mode iPhone simulé, avec un mini-modèle de vision aux poids aléatoires fabriqué pour l'occasion. Le vrai modèle n'a pas pu être essayé depuis l'environnement de développement, qui n'a pas accès à Hugging Face.
 
+## Démo : Causette lit, discutez avec un PDF
+
+[`demo/lit/`](demo/lit/) : on donne un PDF (contrat, notice, cours, règlement…) et on lui pose des questions. L'IA répond à partir du document en citant les pages, et la page montre les passages lus, avec les mots de la question surlignés. Rien ne quitte l'appareil.
+
+- **La lecture** : pdf.js de Mozilla (licence Apache 2.0), dans sa version pour navigateurs plus anciens, extrait le texte page par page. Les fichiers texte (.txt, .md) marchent aussi. Un PDF sans texte (un scan) est signalé.
+- **La recherche des passages** : le document est découpé en passages d'environ 120 mots, classés par BM25, la formule classique des moteurs de recherche, sur des mots français sans accents, sans mots courants et sans terminaisons. Pas de second modèle à télécharger. Les 3 meilleurs passages (6 sur ordinateur) sont donnés à l'IA.
+- **L'IA** : le même Qwen 2.5 que Causette, via le moteur partagé de [`demo/llm/`](demo/llm/). Un modèle déjà téléchargé pour Causette sert directement.
+- **Un exemple** est fourni : le règlement fictif d'une médiathèque, en PDF, pour essayer sans document sous la main.
+- **Ce qui a été testé** : la lecture du PDF d'exemple par pdf.js et la recherche, avec de vraies questions dont le passage attendu est vérifié (tests automatiques) ; tout le parcours dans la page en mode iPhone simulé, avec le mini-modèle de test. Les réponses du vrai modèle n'ont pas pu être essayées ici.
+
 ## Pourquoi un langage « pour agents IA » ?
 
 Un agent qui code travaille en boucle : il écrit, compile, lit les erreurs, corrige, puis vérifie. Clair raccourcit chaque étape de cette boucle.

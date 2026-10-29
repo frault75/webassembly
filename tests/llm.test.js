@@ -44,7 +44,7 @@ test('the loader guards against what wllama does not', () => {
 });
 
 test('the language-model demos load through the shared loader', () => {
-  for (const demo of ['causette', 'voit']) {
+  for (const demo of ['causette', 'voit', 'lit']) {
     const page = readFileSync(new URL(`../demo/${demo}/index.html`, import.meta.url), 'utf8');
     assert.ok(page.includes('from "../llm/llm.js"'), `${demo} must use demo/llm/llm.js`);
   }
