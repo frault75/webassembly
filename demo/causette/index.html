@@ -319,14 +319,13 @@ const COMPAT_MEMORY = "maximum:65536,shared:true";
 // llama.cpp gives up on the graphics chip after 30 s; past this much silence
 // the engine is taken for stuck and the next settings are tried.
 const STALL_MS = 60000;
-const hasMemory64 = () => {
-  try {
-    new WebAssembly.Memory({ address: "i64", initial: 1n });
-    return true;
-  } catch {
-    return false;
-  }
-};
+// wllama picks its build by creating a 64-bit memory from JavaScript. Safari
+// on iOS allows that but cannot parse a 64-bit module ("Memory64 is not
+// enabled"), so the page swaps that check for one that asks the parser, with a
+// tiny module holding a 64-bit table and memory, as the default build does.
+const MEM64_CHECK = 'isSupportMem64=()=>{try{return new WebAssembly.Memory({address:"i64",initial:BigInt("1")}),!0}catch(e){return!1}}';
+const MEM64_PROBE = [0, 97, 115, 109, 1, 0, 0, 0, 4, 4, 1, 112, 4, 1, 5, 3, 1, 4, 1];
+const hasMemory64 = () => WebAssembly.validate(new Uint8Array(MEM64_PROBE));
 
 async function modelBlob(url) {
   const cache = await openCache();
@@ -372,7 +371,10 @@ let wllama3 = null;
 const blobs = {};
 async function attemptV3(url, settings) {
   wllama3 ??= Promise.all([
-    import("./wllama3/index.js"),
+    fetch("./wllama3/index.js").then((r) => r.text()).then((code) => {
+      const patched = code.replace(MEM64_CHECK, `isSupportMem64=()=>WebAssembly.validate(new Uint8Array([${MEM64_PROBE}]))`);
+      return import(URL.createObjectURL(new Blob([patched], { type: "text/javascript" })));
+    }),
     fetch("./wllama3/compat/wllama.js").then((r) => r.text()),
   ]);
   const [{ Wllama: Wllama3 }, compatCode] = await wllama3;

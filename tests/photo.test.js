@@ -153,6 +153,12 @@ test('causette/ ?moteur=v3 ships wllama 3 with a Safari build that iOS can alloc
   const glue = readFileSync(new URL('wllama3/compat/wllama.js', dir), 'utf8');
   assert.equal(glue.split(pattern).length - 1, 1, `the compat glue no longer contains "${pattern}" exactly once`);
   assert.ok(page.includes('worker: { code }'), 'the patched glue must be handed to wllama');
+  // wllama's own Memory64 check passes on iOS Safari, which then cannot parse the
+  // default build: the page replaces that check, found by this exact text.
+  const check = /const MEM64_CHECK = '([^']+)';/.exec(page)?.[1];
+  assert.ok(check, 'MEM64_CHECK missing from index.html');
+  const bundle = readFileSync(new URL('wllama3/index.js', dir), 'utf8');
+  assert.equal(bundle.split(check).length - 1, 1, 'the wllama 3 bundle no longer contains its Memory64 check exactly once');
   // wllama 3.8 reports success when llama.cpp could not read the file.
   assert.ok(page.includes('hparams.nLayer > 0'), 'a load that read no layers must count as a failure');
 });
