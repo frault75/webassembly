@@ -114,6 +114,19 @@ pub extern "C" fn skip_to_boss() {
     }
 }
 
+// For tests: sets the boss's life to a fraction of its maximum.
+#[no_mangle]
+pub extern "C" fn boss_life(frac: f32) {
+    let g = game();
+    if g.boss_slot >= 0 {
+        if let Some(e) = g.enemies.get_mut(g.boss_slot as usize) {
+            if e.alive && e.boss {
+                e.hp = e.max_hp * frac;
+            }
+        }
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn lit_ptr() -> *const f32 {
     game().lit.as_ptr()

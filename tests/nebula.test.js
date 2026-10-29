@@ -109,6 +109,28 @@ test('every weapon at once, in every sector, keeps the world finite', () => {
   }
 });
 
+test('every boss can be beaten: its death clears the sector', () => {
+  for (let sector = 0; sector < 5; sector++) {
+    const e = fresh();
+    e.init(40 + sector, 0, sector, false);
+    // A well-armed ship (damage, multishot, piercing, hull, shield) so the test is about the boss, not the pilot.
+    for (const [id, n] of [[1, 6], [2, 4], [14, 3], [23, 4], [10, 3]]) for (let l = 0; l < n; l++) e.upgrade(id);
+    e.step(1 / 60);
+    e.skipToBoss();
+    const seen = {};
+    for (let f = 0; f < 60 * 40 && !seen[EV.SECTEUR_FINI]; f++) {
+      if (f === 60 * 6) e.bossLife(0.01);
+      e.input(0, 180, 540, 0);
+      const ev = e.step(1 / 60);
+      for (let i = 0; i < ev.length; i += 5) seen[ev[i]] = (seen[ev[i]] ?? 0) + 1;
+    }
+    assert.equal(seen[EV.BOSS], 1, `sector ${sector}: no boss`);
+    assert.equal(seen[EV.BOSS_MORT], 1, `sector ${sector}: the boss does not die`);
+    assert.equal(seen[EV.SECTEUR_FINI], 1, `sector ${sector}: the sector is not cleared`);
+    assert.equal(e.hud()[HUD.state], 2);
+  }
+});
+
 test('a cleared sector leads to the next, and the fifth loops back harder', () => {
   const e = fresh();
   e.init(5, 0, 4, false);
