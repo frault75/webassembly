@@ -268,7 +268,7 @@ void main() {
   }
   vec3 e = pow(texture(u_emissive, v_uv).rgb, vec3(2.2));
   vec3 col = albedo * light + e * v_fx.y * 2.2;
-  col = mix(col, vec3(2.5), v_fx.x * 0.8);
+  col = mix(col, col * 0.4 + vec3(1.8, 1.7, 1.55), v_fx.x * 0.65);
   o = vec4(col * a.a * v_tint.a, a.a * v_tint.a);
 }`;
 
@@ -567,7 +567,13 @@ export class Renderer {
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    if (typeof HTMLCanvasElement !== "undefined" && c instanceof HTMLCanvasElement) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    } else {
+      // Not every Safari takes an OffscreenCanvas here: go through its pixels.
+      const px = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, c.width, c.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(px.buffer, px.byteOffset, px.byteLength));
+    }
     if (mips) gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -683,6 +689,13 @@ export class Renderer {
     const sky = SKIES[f.sector % SKIES.length];
     const shake = [(Math.random() - 0.5) * f.shake * k * 0.8, (Math.random() - 0.5) * f.shake * k * 0.8];
     const look = (f.playerX - 180) / 180;
+    // A jump: the sky and the stars rush past for a moment.
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - (this.lastDraw || now)) / 1000);
+    this.lastDraw = now;
+    this.warp = Math.max(0, (this.warp || 0) - dt * 0.8);
+    this.warpScroll = (this.warpScroll || 0) + this.warp * this.warp * 2600 * dt;
+    const scroll = f.scroll + this.warpScroll;
 
     // 1. The sky, half resolution.
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.sky.fb);
@@ -695,7 +708,7 @@ export class Renderer {
     gl.uniform1i(p.u.u_noise, 0);
     gl.uniform2f(p.u.u_res, T.sky.w, T.sky.h);
     gl.uniform4f(p.u.u_view, k, ox, oy, ch);
-    gl.uniform1f(p.u.u_scroll, f.scroll);
+    gl.uniform1f(p.u.u_scroll, scroll);
     gl.uniform1f(p.u.u_time, f.time);
     gl.uniform1f(p.u.u_amount, sky.amount);
     gl.uniform1f(p.u.u_dust, sky.dust);
@@ -747,12 +760,12 @@ export class Renderer {
     gl.useProgram(p.p);
     gl.uniform4f(p.u.u_view, k, ox, oy, ch);
     gl.uniform2f(p.u.u_canvas, T.w, T.h);
-    gl.uniform1f(p.u.u_scroll, f.scroll);
+    gl.uniform1f(p.u.u_scroll, scroll);
     gl.uniform1f(p.u.u_time, f.time);
     gl.uniform1f(p.u.u_look, look);
     gl.uniform1f(p.u.u_shakeX, shake[0]);
     gl.uniform1f(p.u.u_shakeY, shake[1]);
-    gl.uniform1f(p.u.u_pxScale, Math.max(1, k * 0.9));
+    gl.uniform1f(p.u.u_pxScale, Math.max(1, k * 0.9) * (1 + this.warp * 1.5));
     gl.bindVertexArray(this.vaoStars);
     gl.drawArrays(gl.POINTS, 0, this.starCount);
 
@@ -850,7 +863,7 @@ export class Renderer {
     gl.uniform1i(p.u.u_nwaves, nw);
     gl.uniform4f(p.u.u_view, k, ox, oy, ch);
     gl.uniform2f(p.u.u_canvas, T.w, T.h);
-    gl.uniform1f(p.u.u_chroma, f.chroma);
+    gl.uniform1f(p.u.u_chroma, f.chroma + this.warp * 1.5);
     gl.uniform1f(p.u.u_flash, f.flash * 0.6);
     gl.uniform1f(p.u.u_time, f.time);
     gl.uniform1f(p.u.u_bloomK, this.hdr ? 0.9 : 1.4);
@@ -860,6 +873,11 @@ export class Renderer {
     gl.bindVertexArray(this.vaoFull);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.bindVertexArray(null);
+  }
+
+  // Starts the jump to hyperspace effect.
+  jump() {
+    this.warp = 1;
   }
 
   blit(tex) {

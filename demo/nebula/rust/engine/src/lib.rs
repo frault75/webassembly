@@ -103,6 +103,17 @@ pub extern "C" fn next_sector() {
     g.start_sector(s);
 }
 
+// For tests and previews: skip the waves, the boss comes now.
+#[no_mangle]
+pub extern "C" fn skip_to_boss() {
+    let g = game();
+    if g.state == 0 && g.dir.phase == 0 {
+        g.dir.wave = g.dir.waves;
+        g.dir.phase = 1;
+        g.dir.warn_t = 0.05;
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn lit_ptr() -> *const f32 {
     game().lit.as_ptr()

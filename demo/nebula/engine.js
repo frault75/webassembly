@@ -109,4 +109,5 @@ export class Engine {
   level(id) { return this.w.upgrade_level(id); }
   max(id) { return this.w.upgrade_max(id); }
   nextSector() { this.w.next_sector(); }
+  skipToBoss() { this.w.skip_to_boss(); }
 }

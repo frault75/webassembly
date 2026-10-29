@@ -151,9 +151,10 @@ function toTitle() {
 // ---------------------------------------------------------------- a run
 
 function startRun(daily = false) {
-  const seed = daily ? dailySeed() : seedNow();
+  const seed = daily ? dailySeed() : params.has("graine") ? Number(params.get("graine")) : seedNow();
   run = { seed, daily, ship: save.ship, sector: 0, loop: 0, cleared: 0, taken: [], rng: mulberry(seed ^ 0x5bd1e995) };
-  engine.init(seed, run.ship, 0, false);
+  const first = params.has("depart") ? Number(params.get("depart")) % 5 : 0;
+  engine.init(seed, run.ship, first, false);
   engine.step(0);
   const h = engine.hud();
   input.tx = h[HUD.x];
@@ -170,13 +171,15 @@ function startRun(daily = false) {
   lastHud.maxHull = lastHud.maxShield = -1;
   document.documentElement.style.setProperty("--accent", SHIPS[run.ship].color);
   show("hud");
+  renderer.jump();
   $("#hud .boss").classList.remove("vu");
-  announce(daily ? `Défi du jour · ${sectorLabel(0, 0)}` : sectorLabel(0, 0), SECTORS[0].name, SECTORS[0].place);
-  audio.music("secteur", { sector: 0, seed: seed & 0xffff });
+  announce(daily ? `Défi du jour · ${sectorLabel(first, 0)}` : sectorLabel(first, 0), SECTORS[first].name, SECTORS[first].place);
+  audio.music("secteur", { sector: first, seed: seed & 0xffff });
   audio.sfx("secteur");
   if (!save.vuConsigne) {
     $("#consigne").classList.add("vu");
   }
+  if (params.has("boss")) engine.skipToBoss();
 }
 
 function mulberry(a) {
@@ -316,6 +319,7 @@ function nextSector() {
   clearedAt = -1;
   const s = h[HUD.sector];
   show("hud");
+  renderer.jump();
   $("#hud .boss").classList.remove("vu");
   announce(sectorLabel(s, h[HUD.loop]), SECTORS[s].name, SECTORS[s].place);
   audio.music("secteur", { sector: s, seed: (run.seed + run.cleared) & 0xffff });
@@ -994,6 +998,13 @@ async function boot() {
     const normals = normalsFromRelief(atlas.relief);
     await progress(0.82, "Préparation des nébuleuses");
     renderer = new Renderer($("#scene"), { atlas, normals, names: engine.names });
+    // iOS can take the GPU back while the page is in the background: rebuild everything on return.
+    $("#scene").addEventListener("webglcontextlost", (e) => e.preventDefault());
+    $("#scene").addEventListener("webglcontextrestored", () => {
+      renderer = new Renderer($("#scene"), { atlas, normals, names: engine.names });
+      renderer.noGas = params.has("sansgaz");
+      resize();
+    });
     renderer.noGas = params.has("sansgaz");
     quality.scale = maxScale();
     resize();
@@ -1003,6 +1014,8 @@ async function boot() {
     await progress(1, "Prêt");
     toTitle();
     requestAnimationFrame(loop);
+    // Hooks for the end-to-end tests.
+    if (params.has("test")) window.nebula = { engine, renderer, startRun, openChoice, openCleared, endRun, setPause, get mode() { return mode; } };
     const c = $("#chargement");
     c.style.opacity = 0;
     c.style.pointerEvents = "none";

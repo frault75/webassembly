@@ -50,17 +50,19 @@ impl Game {
         for &(_, i) in &order {
             let e = &self.enemies[i];
             let blink = if e.boss && e.invul > 0.0 && e.t > 3.0 { 0.5 + 0.5 * (t * 30.0).sin().abs() } else { 1.0 };
+            // Hit flash: a sharp pop on small ships, a hint on the big ones (they are hit all the time).
+            let fl = (e.flash / 0.08).min(1.0) * if e.boss || e.kind == crate::enemies::k::BOSS { 0.22 } else if e.size >= 2 { 0.5 } else { 1.0 };
             let w = if e.mirror { -e.w } else { e.w };
             let angle = match e.kind {
                 crate::enemies::k::ASTEROIDE | crate::enemies::k::MINE => e.angle,
                 _ => e.angle - HALF_PI,
             };
             if e.sprite == S::TourelleCanon || e.sprite == S::Tourelle {
-                put(&mut lit, e.x, e.y, 0.0, e.w, e.h, S::Tourelle, (e.flash > 0.0) as u8 as f32, e.glow, WHITE, 1.0);
-                put(&mut lit, e.x, e.y, e.angle - HALF_PI, 10.0, 22.0, S::TourelleCanon, (e.flash > 0.0) as u8 as f32, e.glow, WHITE, 1.0);
+                put(&mut lit, e.x, e.y, 0.0, e.w, e.h, S::Tourelle, fl, e.glow, WHITE, 1.0);
+                put(&mut lit, e.x, e.y, e.angle - HALF_PI, 10.0, 22.0, S::TourelleCanon, fl, e.glow, WHITE, 1.0);
                 continue;
             }
-            put(&mut lit, e.x, e.y, angle, w, e.h, e.sprite, (e.flash > 0.0) as u8 as f32, e.glow * blink, e.tint, 1.0);
+            put(&mut lit, e.x, e.y, angle, w, e.h, e.sprite, fl, e.glow * blink, e.tint, 1.0);
             // A soft glow under the big ones.
             if e.boss {
                 let c = self.pal.accent;

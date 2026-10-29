@@ -183,6 +183,18 @@ Causette rassemble aussi les autres démos d'IA, avec le bouton + :
 - **Les IA** : MediaPipe de Google (Apache 2.0) en WebAssembly 32 bits : le visage et ses expressions (Face Landmarker, 3,8 Mo) et les gestes des mains (Gesture Recognizer, 8,4 Mo), plus la détection d'objets de Duel IA pour les énigmes. Rien n'est envoyé.
 - **Ce qui a été testé** : des parties entières au clavier en mode test (`?test`), et avec les vrais modèles dans Chromium en mode iPhone, sur une fausse caméra (un visage qui se balance et des mains qui changent de geste) : la calibration au sourire, les choix au doigt, des sorts lancés au poing et à l'index, des coups esquivés de la tête. Des tests automatiques vérifient les cartes générées, le contenu et les règles des combats. Pas encore sur un vrai iPhone.
 
+## Démo : Nébula, un shoot'em up en WebAssembly
+
+[`demo/nebula/`](demo/nebula/) : un shoot'em up vertical pour le téléphone et l'ordinateur. Tout ce qui demande du calcul tourne en Rust compilé en WebAssembly (SIMD) : la simulation du combat, le gaz de la nébuleuse, la musique.
+
+- **Piloter** : on glisse le doigt n'importe où sur l'écran et le vaisseau suit le mouvement du doigt. Il tire tout seul. Deux doigts ou le bouton rond lâchent une bombe ; la surcharge se remplit en frôlant les balles. Au clavier : flèches ou ZQSD, Espace, Maj. À la manette : stick, A, B.
+- **Toujours différent** : cinq secteurs (la Ceinture d'astéroïdes, la Nébuleuse, la Station en ruine, l'Essaim, le Cœur), chacun avec son boss en trois phases (le Concasseur, la Méduse, la Forteresse, la Reine, le Cœur), puis des boucles plus dures. Un metteur en scène tire les vagues parmi 13 formations faites à la main, selon le goût du secteur et le calme de l'écran. Un Défi du jour donne la même graine à tout le monde.
+- **Construire son vaisseau** : à chaque niveau, trois modules au choix parmi 26 (faisceau, missiles, canon à rail, drones, trou noir, lames en orbite, ricochets, arcs électriques, champ cryo, réflexes qui figent le temps…), et un module rare à chaque secteur nettoyé. Les cristaux ramassés débloquent trois autres vaisseaux au hangar (Rempart, Spectre, Nova).
+- **Ce que fait le WebAssembly** : un gaz simulé en direct (fluides stables de Stam avec confinement de vorticité, 120 × 214 cellules, 20 itérations de pression par image) que les moteurs, les explosions et les trous noirs remuent ; 2 200 poussières et les braises des explosions portées par ses tourbillons ; jusqu'à 12 000 balles et 24 000 particules ; une grille de collisions ; des essaims qui volent en nuée. Une image de simulation coûte environ 2 ms sur un ordinateur de bureau.
+- **Le rendu** (WebGL2) : ciels procéduraux par secteur (nébuleuses, planète à anneaux, chantier spatial, nid organique, étoile du Cœur), vaisseaux éclairés en direct par les tirs et les explosions grâce à leurs cartes de relief, lumière en haute dynamique avec halo (bloom), ondes de choc qui déforment l'image, lentille gravitationnelle des trous noirs, aberration chromatique. La résolution s'adapte pour garder la fluidité.
+- **Les graphismes** ne sont pas des images : `atlas.js` dessine chaque vaisseau, boss, astéroïde et icône au chargement, en trois couches (couleur, lumière émise, relief).
+- **La musique** est composée en direct par un synthétiseur en Rust/WebAssembly qui tourne dans un AudioWorklet : une ambiance par scène et par secteur, qui s'intensifie avec le combat.
+
 ## Pourquoi un langage « pour agents IA » ?
 
 Un agent qui code travaille en boucle : il écrit, compile, lit les erreurs, corrige, puis vérifie. Clair raccourcit chaque étape de cette boucle.

@@ -120,7 +120,7 @@ impl Enemy {
             y,
             vx: 0.0,
             vy: 0.0,
-            angle: 0.0,
+            angle: std::f32::consts::FRAC_PI_2, // facing down, toward the player
             spin: 0.0,
             hp,
             max_hp: hp,
