@@ -2,38 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import { processJS } from '../demo/photo/kernel.js';
+import { memoryFlags } from './wasm.js';
 
 // demo/retouche/ is built by demo/photo/build.mjs (needs Rust and npm); these
 // tests check the committed folder without either.
 const dir = new URL('../demo/retouche/', import.meta.url);
 const html = readFileSync(new URL('index.html', dir), 'utf8');
 
-// Flags of the first memory a WebAssembly module imports or declares
-// (bit 1: shared, bit 2: 64-bit), or null if it has none.
-function memoryFlags(b) {
-  let p = 8;
-  const u = () => { let r = 0, s = 0, x; do { x = b[p++]; r += (x & 0x7f) * 2 ** s; s += 7; } while (x & 0x80); return r; };
-  const name = () => { const n = u(); p += n; };
-  while (p < b.length) {
-    const id = b[p++];
-    const end = u() + p;
-    if (id === 2) {
-      for (let i = 0, n = u(); i < n; i++) {
-        name();
-        name();
-        const kind = b[p++];
-        if (kind === 0) u();
-        else if (kind === 1) { p++; const f = b[p++]; u(); if (f & 1) u(); }
-        else if (kind === 2) return b[p];
-        else if (kind === 3) p += 2;
-        else if (kind === 4) { p++; u(); }
-      }
-    }
-    if (id === 5 && u() > 0) return b[p];
-    p = end;
-  }
-  return null;
-}
 
 async function kernels(name) {
   const m = new RegExp(`const ${name} = "([A-Za-z0-9+/=]+)"`).exec(html);
@@ -134,31 +109,4 @@ test('causette/ ships the chat engine with an iOS-safe single-threaded build', (
   // is streamed straight into the engine instead of going through wllama's cache.
   assert.ok(page.includes('w.loadModel([opened.source]'), 'the model must be streamed into the engine');
   assert.ok(!page.includes('loadModelFromUrl'), 'loadModelFromUrl goes through OPFS, which fails on iOS');
-});
-
-test('causette/ ?moteur=v3 ships wllama 3 with a Safari build that iOS can allocate', () => {
-  const dir = new URL('../demo/causette/', import.meta.url);
-  for (const f of ['wllama3/index.js', 'wllama3/wllama.wasm', 'wllama3/compat/wllama.wasm', 'wllama3/compat/wllama.js']) {
-    assert.ok(statSync(new URL(f, dir)).size > 0, `causette/${f} missing`);
-  }
-  // Safari has no 64-bit memory: the compat build must be 32-bit.
-  const flags = memoryFlags(readFileSync(new URL('wllama3/compat/wllama.wasm', dir)));
-  assert.notEqual(flags, null, 'no memory found in the compat build');
-  assert.equal(flags & 4, 0, 'the compat build declares a 64-bit memory');
-  // Its glue asks for a 4 GB shared memory, which iOS refuses ("RangeError: Out of memory");
-  // the page lowers that ceiling by replacing this exact text.
-  const page = readFileSync(new URL('index.html', dir), 'utf8');
-  const pattern = /const COMPAT_MEMORY = "([^"]+)";/.exec(page)?.[1];
-  assert.ok(pattern, 'COMPAT_MEMORY missing from index.html');
-  const glue = readFileSync(new URL('wllama3/compat/wllama.js', dir), 'utf8');
-  assert.equal(glue.split(pattern).length - 1, 1, `the compat glue no longer contains "${pattern}" exactly once`);
-  assert.ok(page.includes('worker: { code }'), 'the patched glue must be handed to wllama');
-  // wllama's own Memory64 check passes on iOS Safari, which then cannot parse the
-  // default build: the page replaces that check, found by this exact text.
-  const check = /const MEM64_CHECK = '([^']+)';/.exec(page)?.[1];
-  assert.ok(check, 'MEM64_CHECK missing from index.html');
-  const bundle = readFileSync(new URL('wllama3/index.js', dir), 'utf8');
-  assert.equal(bundle.split(check).length - 1, 1, 'the wllama 3 bundle no longer contains its Memory64 check exactly once');
-  // wllama 3.8 reports success when llama.cpp could not read the file.
-  assert.ok(page.includes('hparams.nLayer > 0'), 'a load that read no layers must count as a failure');
 });

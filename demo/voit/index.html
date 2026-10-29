@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0b0d14">
+<title>Causette voit · une IA qui regarde vos photos</title>
+<meta name="description" content="Montrez une photo à une IA et posez-lui des questions. Tout se passe sur votre appareil, en WebAssembly : la photo n'est envoyée nulle part.">
+<style>
+  :root {
+    --bg: #0b0d14;
+    --panel: #141826;
+    --panel-2: #1b2033;
+    --line: #2a3048;
+    --text: #eef0fa;
+    --muted: #9aa1c0;
+    --accent: #7c5cff;
+    --me: #2b2f4a;
+    --ok: #3fd18b;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+  body { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; height: 100dvh; }
+  header { display: flex; align-items: center; gap: 10px; padding: 10px 16px; padding-top: max(10px, env(safe-area-inset-top)); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 19px; }
+  #badge { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; }
+  #badge.ok { color: var(--ok); border-color: rgba(63, 209, 139, 0.4); }
+  #stats { margin-left: auto; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  main { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .wrap { width: min(760px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+  .card h2 { margin: 0 0 6px; font-size: 22px; }
+  .card p { margin: 0 0 12px; color: var(--muted); }
+  .models { display: grid; gap: 10px; }
+  .model {
+    text-align: left; width: 100%; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+    color: var(--text); font: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 2px;
+  }
+  .model:hover { border-color: var(--accent); }
+  .model b { font-size: 16px; }
+  .model span { font-size: 13px; color: var(--muted); }
+  .bar { height: 8px; border-radius: 4px; background: var(--panel-2); overflow: hidden; margin-top: 10px; }
+  .bar div { height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
+  #progress-text { font-size: 14px; color: var(--muted); margin-top: 8px; font-variant-numeric: tabular-nums; }
+  .msg { max-width: 88%; padding: 10px 14px; border-radius: 16px; white-space: normal; overflow-wrap: anywhere; }
+  .msg.user { align-self: flex-end; background: var(--me); border-bottom-right-radius: 4px; }
+  .msg.assistant { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+  .msg.photo { padding: 4px; background: var(--me); }
+  .msg.photo img { display: block; max-width: min(320px, 70vw); max-height: 320px; border-radius: 12px; }
+  .msg code { background: rgba(255, 255, 255, 0.08); padding: 1px 5px; border-radius: 5px; font-size: 0.92em; }
+  .msg ul { margin: 4px 0; padding-left: 20px; }
+  .msg p { margin: 0 0 8px; }
+  .msg p:last-child { margin-bottom: 0; }
+  .cursor::after { content: "▍"; animation: blink 1s steps(2) infinite; color: var(--accent); }
+  @keyframes blink { 50% { opacity: 0; } }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { font: inherit; font-size: 14px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; cursor: pointer; }
+  .note { font-size: 12px; color: var(--muted); text-align: center; }
+  footer { border-top: 1px solid var(--line); padding: 10px 16px; padding-bottom: max(10px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; }
+  .tools { width: min(760px, 100%); margin: 0 auto; display: flex; gap: 8px; flex-wrap: wrap; }
+  form { width: min(760px, 100%); margin: 0 auto; display: flex; gap: 8px; align-items: flex-end; }
+  textarea {
+    flex: 1; resize: none; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 10px 14px; max-height: 40dvh; min-height: 46px; outline: none;
+  }
+  textarea:focus { border-color: var(--accent); }
+  button.send, button.ghost, label.ghost { font: inherit; border-radius: 12px; padding: 10px 16px; min-height: 46px; cursor: pointer; border: 1px solid var(--accent); }
+  button.send { background: var(--accent); color: #fff; font-weight: 600; }
+  button.ghost, label.ghost { background: transparent; color: var(--text); border-color: var(--line); display: inline-flex; align-items: center; }
+  label.ghost input { display: none; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  label.disabled { opacity: 0.45; pointer-events: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Causette voit</h1>
+  <span id="badge">pas encore chargée</span>
+  <span id="stats"></span>
+</header>
+<main id="chat">
+  <div class="wrap" id="log">
+    <div class="card" id="welcome">
+      <h2>Montrez une photo, posez une question</h2>
+      <p>Une IA qui regarde vos images et vous répond : ce qu'il y a dessus, ce qui est écrit, combien de personnes… Elle tourne entièrement sur votre appareil, calculée en WebAssembly. Votre photo n'est envoyée nulle part.</p>
+      <div class="models" id="models"></div>
+      <p class="note" style="margin:12px 0 0">Le modèle (LFM2.5-VL de Liquid AI, licence LFM Open License) se télécharge une seule fois depuis Hugging Face, puis reste dans votre navigateur. C'est une petite IA : elle peut se tromper, vérifiez ce qui compte.</p>
+    </div>
+    <div class="card" id="loading" hidden>
+      <h2 id="loading-title">Téléchargement de l'IA…</h2>
+      <div class="bar"><div id="bar"></div></div>
+      <div id="progress-text"></div>
+      <div class="note" id="detail" style="text-align:left;margin-top:6px;overflow-wrap:anywhere"></div>
+    </div>
+  </div>
+</main>
+<footer>
+  <div class="tools">
+    <label class="ghost disabled" id="camera-label">Prendre une photo<input type="file" id="camera" accept="image/*" capture="environment"></label>
+    <label class="ghost disabled" id="pick-label">Choisir une image<input type="file" id="pick" accept="image/*"></label>
+    <button type="button" class="ghost" id="drawing" disabled>Essayer avec un dessin</button>
+  </div>
+  <form id="form">
+    <textarea id="input" rows="1" placeholder="Choisissez d'abord un modèle ci-dessus" disabled></textarea>
+    <button type="submit" class="send" id="send" disabled>Envoyer</button>
+  </form>
+</footer>
+
+<script type="module">
+import { loadModel, describeEngine, isPhone } from "../llm/llm.js";
+
+// LFM2.5-VL (Liquid AI): a small model that reads images, and speaks French.
+// Its files are found by quantisation through the Hugging Face API, with the
+// previous generation (LFM2-VL) as a fallback.
+const MODELS = [
+  {
+    name: "Rapide",
+    desc: "LFM2.5-VL · 450 millions de paramètres · environ 350 Mo · téléphone ou ordinateur",
+    hf: [
+      { repo: "LiquidAI/LFM2.5-VL-450M-GGUF", quant: ["Q4_0", "Q4_K_M", "Q8_0"], mmprojQuant: ["Q8_0", "F16"] },
+      { repo: "LiquidAI/LFM2-VL-450M-GGUF", quant: ["Q4_0", "Q4_K_M", "Q8_0"], mmprojQuant: ["Q8_0", "F16"] },
+    ],
+  },
+  {
+    name: "Plus précis",
+    desc: "LFM2.5-VL · 1,6 milliard de paramètres · environ 1,3 Go · ordinateur conseillé",
+    hf: [
+      { repo: "LiquidAI/LFM2.5-VL-1.6B-GGUF", quant: ["Q4_0", "Q4_K_M", "Q8_0"], mmprojQuant: ["Q8_0", "F16"] },
+      { repo: "LiquidAI/LFM2-VL-1.6B-GGUF", quant: ["Q4_0", "Q4_K_M", "Q8_0"], mmprojQuant: ["Q8_0", "F16"] },
+    ],
+  },
+];
+
+const SYSTEM = "Tu es Causette. Tu regardes l'image que l'on te montre et tu réponds en français, de façon claire et concise. Si tu n'es pas sûr, dis-le.";
+const SUGGESTIONS = [
+  "Décris cette image",
+  "Qu'est-ce que c'est ?",
+  "Lis le texte qui est écrit",
+  "Combien y a-t-il de personnes ?",
+];
+// Images are reduced before the AI sees them: much faster, and enough for this model.
+const MAX_SIDE = isPhone ? 512 : 768;
+
+const $ = (id) => document.getElementById(id);
+const fmt = (v, d = 0) => v.toLocaleString("fr-FR", { maximumFractionDigits: d, minimumFractionDigits: d });
+const log = $("log");
+const input = $("input");
+
+let engine = null;
+let image = null; // the current photo, as JPEG bytes
+let history = [];
+let busy = false;
+let controller = null;
+
+// ---------- choosing and loading a model ----------
+
+for (const m of MODELS) {
+  const b = document.createElement("button");
+  b.className = "model";
+  b.innerHTML = `<b>${m.name}</b><span>${m.desc}</span>`;
+  b.addEventListener("click", () => load(m));
+  $("models").append(b);
+}
+
+async function load(model) {
+  $("welcome").hidden = true;
+  $("loading").hidden = false;
+  const t0 = performance.now();
+  try {
+    engine = await loadModel(model, {
+      onProgress: (loaded, total) => {
+        $("bar").style.width = `${(100 * loaded) / total}%`;
+        $("progress-text").textContent = `Téléchargement · ${fmt((100 * loaded) / total)} % · ${fmt(loaded / 1e6)} / ${fmt(total / 1e6)} Mo`;
+      },
+      onStatus: (text) => ($("progress-text").textContent = text),
+      onRetry: (text) => ($("loading-title").textContent = text),
+      onDetail: (line) => ($("detail").textContent = line),
+      onEngine: (seconds, fraction) => {
+        $("bar").style.width = `${100 * fraction}%`;
+        $("progress-text").textContent = describeEngine(seconds, fraction);
+      },
+    });
+  } catch (e) {
+    $("loading-title").textContent = "Le chargement a échoué";
+    $("progress-text").textContent = `${e.message}. Il faut une connexion internet la première fois, et assez de mémoire libre : fermez les autres onglets et réessayez.`;
+    $("detail").textContent = "";
+    return;
+  }
+  $("loading").hidden = true;
+  if (engine.errors.length) note(`Essais précédents : ${engine.errors.join(" ; ")}`);
+  $("badge").textContent = "chargée · marche hors ligne";
+  $("badge").classList.add("ok");
+  $("stats").textContent = `${model.name} · ${engine.label} · prête en ${fmt((performance.now() - t0) / 1000, 1)} s`;
+  for (const id of ["camera-label", "pick-label"]) $(id).classList.remove("disabled");
+  $("drawing").disabled = false;
+  input.disabled = false;
+  $("send").disabled = false;
+  input.placeholder = "Choisissez d'abord une photo";
+  const card = document.createElement("div");
+  card.className = "card";
+  card.id = "start";
+  card.innerHTML = "<h2>À vous</h2><p>Prenez une photo ou choisissez une image avec les boutons du bas, puis posez votre question. Vous pouvez enchaîner plusieurs questions sur la même photo.</p>";
+  log.append(card);
+}
+
+// ---------- the photo ----------
+
+// Reduces any image the browser can open to a JPEG of at most MAX_SIDE pixels.
+async function toJpeg(source) {
+  const bitmap = await createImageBitmap(source);
+  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.88));
+  return { bytes: await blob.arrayBuffer(), url: URL.createObjectURL(blob) };
+}
+
+async function usePhoto(source) {
+  if (busy) controller?.abort();
+  let photo;
+  try {
+    photo = await toJpeg(source);
+  } catch {
+    note("Cette image n'a pas pu être ouverte. Essayez une photo JPEG ou PNG.");
+    return;
+  }
+  $("start")?.remove();
+  image = photo.bytes;
+  history = [];
+  const div = bubble("user photo", "");
+  const img = document.createElement("img");
+  img.src = photo.url;
+  img.alt = "Votre photo";
+  div.append(img);
+  showSuggestions();
+  input.placeholder = "Votre question sur la photo…";
+  input.focus();
+}
+
+for (const id of ["camera", "pick"]) {
+  $(id).addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (file) usePhoto(file);
+  });
+}
+
+// A little scene to try the AI without a photo at hand.
+$("drawing").addEventListener("click", () => {
+  const c = document.createElement("canvas");
+  c.width = 640;
+  c.height = 480;
+  const g = c.getContext("2d");
+  g.fillStyle = "#8fd3ff";
+  g.fillRect(0, 0, 640, 320);
+  g.fillStyle = "#5cb85c";
+  g.fillRect(0, 320, 640, 160);
+  g.fillStyle = "#ffd23f";
+  g.beginPath();
+  g.arc(540, 90, 50, 0, 2 * Math.PI);
+  g.fill();
+  g.fillStyle = "#c0392b";
+  g.fillRect(130, 210, 200, 150);
+  g.fillStyle = "#7f2a1d";
+  g.beginPath();
+  g.moveTo(110, 215);
+  g.lineTo(230, 120);
+  g.lineTo(350, 215);
+  g.fill();
+  g.fillStyle = "#6b4226";
+  g.fillRect(205, 290, 50, 70);
+  g.fillStyle = "#8b5a2b";
+  g.fillRect(445, 240, 26, 120);
+  g.fillStyle = "#2e8b57";
+  g.beginPath();
+  g.arc(458, 220, 60, 0, 2 * Math.PI);
+  g.fill();
+  g.fillStyle = "#222";
+  g.font = "bold 34px sans-serif";
+  g.fillText("BIENVENUE", 60, 455);
+  usePhoto(c);
+});
+
+// ---------- conversation ----------
+
+function escape(s) {
+  return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+}
+
+// A little Markdown: paragraphs, bullet lists, **bold**, `code`.
+function render(text) {
+  const blocks = escape(text.trim()).split(/\n{2,}/);
+  return blocks.map((block) => {
+    const lines = block.split("\n");
+    const inline = (s) => s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
+    if (lines.every((l) => /^\s*([-*•]|\d+[.)])\s+/.test(l))) {
+      return `<ul>${lines.map((l) => `<li>${inline(l.replace(/^\s*([-*•]|\d+[.)])\s+/, ""))}</li>`).join("")}</ul>`;
+    }
+    return `<p>${lines.map(inline).join("<br>")}</p>`;
+  }).join("");
+}
+
+function bubble(role, html) {
+  const div = document.createElement("div");
+  div.className = `msg ${role}`;
+  div.innerHTML = html;
+  log.append(div);
+  $("chat").scrollTop = $("chat").scrollHeight;
+  return div;
+}
+
+function note(text) {
+  const p = document.createElement("p");
+  p.className = "note";
+  p.textContent = text;
+  log.append(p);
+}
+
+function showSuggestions() {
+  $("suggestions")?.remove();
+  const box = document.createElement("div");
+  box.className = "chips";
+  box.id = "suggestions";
+  for (const s of SUGGESTIONS) {
+    const c = document.createElement("button");
+    c.className = "chip";
+    c.textContent = s;
+    c.addEventListener("click", () => send(s));
+    box.append(c);
+  }
+  log.append(box);
+}
+
+async function send(text) {
+  if (busy || !text.trim()) return;
+  if (!image) {
+    note("Choisissez d'abord une photo avec les boutons du bas.");
+    return;
+  }
+  $("suggestions")?.remove();
+  busy = true;
+  input.value = "";
+  autosize();
+  bubble("user", render(text));
+  // The photo goes with the first question; later questions are about the same photo.
+  const first = history.length === 0;
+  history.push({ role: "user", text });
+  const messages = [
+    { role: "system", content: SYSTEM },
+    ...history.map((m, i) => i === 0
+      // The engine may take ownership of the bytes it is given: it gets a copy.
+      ? { role: "user", content: [{ type: "image", data: image.slice(0) }, { type: "text", text: m.text }] }
+      : m.role === "user" ? { role: "user", content: m.text } : m),
+  ];
+  const reply = bubble("assistant", "");
+  reply.classList.add("cursor");
+  $("send").textContent = "Stop";
+  controller = new AbortController();
+  const t0 = performance.now();
+  let tokens = 0;
+  let firstAt = 0;
+  let text_ = "";
+  if (first) $("stats").textContent = "l'IA regarde la photo…";
+  try {
+    text_ = await engine.chat(messages, {
+      maxTokens: 384,
+      // Liquid AI recommends a low temperature for its vision models.
+      temperature: 0.1,
+      min_p: 0.15,
+      repeat_penalty: 1.05,
+      signal: controller.signal,
+      onText: (current) => {
+        tokens++;
+        if (!firstAt) firstAt = performance.now();
+        text_ = current;
+        reply.innerHTML = render(current);
+        const rate = tokens > 1 ? (tokens - 1) / ((performance.now() - firstAt) / 1000) : 0;
+        $("stats").textContent = `${fmt(rate, 1)} jetons/s · ${first ? "photo lue" : "réflexion"} en ${fmt((firstAt - t0) / 1000, 1)} s`;
+        const chat = $("chat");
+        if (chat.scrollHeight - chat.scrollTop - chat.clientHeight < 120) chat.scrollTop = chat.scrollHeight;
+      },
+    });
+  } catch (e) {
+    if (e?.name !== "WllamaAbortError" && e?.name !== "AbortError") text_ += `\n\n(erreur : ${e.message ?? e})`;
+  }
+  reply.classList.remove("cursor");
+  reply.innerHTML = render(text_ || "…");
+  history.push({ role: "assistant", content: text_ });
+  // Keep the photo's first exchange and the last two, so the conversation fits the context.
+  if (history.length > 6) history.splice(2, 2);
+  busy = false;
+  controller = null;
+  $("send").textContent = "Envoyer";
+  showSuggestions();
+}
+
+$("form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (busy) controller?.abort();
+  else send(input.value);
+});
+input.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !matchMedia("(pointer: coarse)").matches) {
+    e.preventDefault();
+    $("form").requestSubmit();
+  }
+});
+function autosize() {
+  input.style.height = "auto";
+  input.style.height = `${Math.min(input.scrollHeight, innerHeight * 0.4)}px`;
+}
+input.addEventListener("input", autosize);
+</script>
+</body>
+</html>

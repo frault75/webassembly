@@ -102,29 +102,11 @@
 
 <script type="module">
 import { Wllama } from "./wllama/index.js";
+import { QWEN, SETTINGS, openCache, loadModel as loadV3, describeEngine } from "../llm/llm.js";
 
-// Qwen 2.5 Instruct (Apache 2.0), quantised to 4 bits. The official repository
-// comes first, then a well-known mirror of the same file.
-const MODELS = [
-  {
-    name: "Rapide",
-    desc: "Qwen 2.5 · 0,5 milliard de paramètres · 400 Mo · téléphone ou ordinateur",
-    urls: [
-      "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
-      "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
-    ],
-  },
-  {
-    name: "Plus malin",
-    desc: "Qwen 2.5 · 1,5 milliard de paramètres · 1,1 Go · ordinateur conseillé",
-    urls: [
-      "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
-      "https://huggingface.co/bartowski/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/Qwen2.5-1.5B-Instruct-Q4_K_M.gguf",
-    ],
-  },
-];
+const MODELS = [QWEN.fast, QWEN.smart];
 const custom = new URLSearchParams(location.search).get("model");
-if (custom) MODELS.unshift({ name: "Modèle personnalisé", desc: custom, urls: [custom] });
+if (custom) MODELS.unshift({ name: "Modèle personnalisé", desc: custom, sources: [[custom]] });
 
 const SYSTEM = "Tu es Causette, un assistant utile et chaleureux. Tu réponds toujours en français, de façon claire et concise.";
 const SUGGESTIONS = [
@@ -137,12 +119,6 @@ const SUGGESTIONS = [
 const $ = (id) => document.getElementById(id);
 const fmt = (v, d = 0) => v.toLocaleString("fr-FR", { maximumFractionDigits: d, minimumFractionDigits: d });
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-const isPhone = matchMedia("(pointer: coarse)").matches;
-// Memory settings to try, most comfortable first. The context (tokens of
-// conversation) and the batch size decide most of the memory besides the model.
-const SETTINGS = isPhone
-  ? [{ n_ctx: 2048, n_batch: 128 }, { n_ctx: 1024, n_batch: 64 }]
-  : [{ n_ctx: 4096, n_batch: 512 }, { n_ctx: 2048, n_batch: 128 }];
 const log = $("log");
 const input = $("input");
 
@@ -185,8 +161,6 @@ $("engine").innerHTML = ENGINE === "v3"
 // hand it the download stream itself: the model flows from the network (or
 // from the Cache API on later visits) straight into WebAssembly memory.
 
-const CACHE_NAME = "causette-models-v1";
-
 function streamSource(body, size, onChunk, onDone) {
   return {
     size,
@@ -210,14 +184,6 @@ function streamSource(body, size, onChunk, onDone) {
       });
     },
   };
-}
-
-async function openCache() {
-  try {
-    return await caches.open(CACHE_NAME);
-  } catch {
-    return null;
-  }
 }
 
 // Returns a source for the engine, from the Cache API if the model is there,
@@ -306,218 +272,35 @@ async function attemptV2(url, settings) {
   };
 }
 
-// ---------- wllama 3 (?moteur=v3) ----------
-//
-// Safari has neither JSPI nor 64-bit memory, so wllama 3 runs its "compat"
-// build there. That build asks for a 4 GB shared memory, which iOS refuses
-// ("RangeError: Out of memory"): the page lowers that ceiling to what the
-// model needs. wllama 3 also reads the model piece by piece while loading,
-// so it needs a real Blob, which the Cache API gives back on later visits.
-
-const MIB = 2 ** 20;
-const COMPAT_MEMORY = "maximum:65536,shared:true";
-// llama.cpp gives up on the graphics chip after 30 s; past this much silence
-// the engine is taken for stuck and the next settings are tried.
-const STALL_MS = 60000;
-// wllama picks its build by creating a 64-bit memory from JavaScript. Safari
-// on iOS allows that but cannot parse a 64-bit module ("Memory64 is not
-// enabled"), so the page swaps that check for one that asks the parser, with a
-// tiny module holding a 64-bit table and memory, as the default build does.
-const MEM64_CHECK = 'isSupportMem64=()=>{try{return new WebAssembly.Memory({address:"i64",initial:BigInt("1")}),!0}catch(e){return!1}}';
-const MEM64_PROBE = [0, 97, 115, 109, 1, 0, 0, 0, 4, 4, 1, 112, 4, 1, 5, 3, 1, 4, 1];
-const hasMemory64 = () => WebAssembly.validate(new Uint8Array(MEM64_PROBE));
-
-async function modelBlob(url) {
-  const cache = await openCache();
-  const hit = await cache?.match(url).catch(() => null);
-  const cachedSize = Number(hit?.headers.get("content-length"));
-  if (hit && cachedSize > 0) {
-    $("progress-text").textContent = "Lecture depuis l'appareil…";
-    const blob = await hit.blob();
-    if (blob.size === cachedSize) return blob;
-    await cache.delete(url).catch(() => {});
-  }
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`téléchargement impossible (erreur ${res.status})`);
-  const size = Number(res.headers.get("content-length"));
-  if (!size) throw new Error("téléchargement impossible (taille inconnue)");
-  // Chunks are gathered into Blobs of 16 Mio as they arrive, so the bytes are never held twice.
-  const reader = res.body.getReader();
-  const parts = [];
-  let chunks = [];
-  let pending = 0;
-  let loaded = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (value) {
-      chunks.push(value);
-      pending += value.length;
-      showProgress((loaded += value.length), size, false);
-    }
-    if (pending >= 16 * MIB || (done && pending)) {
-      parts.push(new Blob(chunks));
-      chunks = [];
-      pending = 0;
-    }
-    if (done) break;
-  }
-  if (loaded !== size) throw new Error("téléchargement impossible (fichier incomplet)");
-  const blob = new Blob(parts);
-  cache?.put(url, new Response(blob, { headers: { "content-length": String(size), "content-type": "application/octet-stream" } })).catch(() => {});
-  return blob;
-}
-
-let wllama3 = null;
-const blobs = {};
-async function attemptV3(url, settings) {
-  wllama3 ??= Promise.all([
-    fetch("./wllama3/index.js").then((r) => r.text()).then((code) => {
-      const patched = code.replace(MEM64_CHECK, `isSupportMem64=()=>WebAssembly.validate(new Uint8Array([${MEM64_PROBE}]))`);
-      return import(URL.createObjectURL(new Blob([patched], { type: "text/javascript" })));
-    }),
-    fetch("./wllama3/compat/wllama.js").then((r) => r.text()),
-  ]);
-  const [{ Wllama: Wllama3 }, compatCode] = await wllama3;
-  // Kept for the next attempt: the copy in the Cache API may still be saving.
-  const blob = await (blobs[url] ??= modelBlob(url).catch((e) => {
-    delete blobs[url];
-    throw e;
-  }));
-  // Room for the model, then 512 Mio for the conversation and the computations.
-  const pages = Math.min(65536, Math.ceil((blob.size + 512 * MIB) / 65536));
-  const code = compatCode.replace(COMPAT_MEMORY, `maximum:${pages},shared:true`);
-  // The engine's log says where the layers went (processor or graphics chip),
-  // and its last line is shown while loading, with how much of the model was read.
-  const lines = [];
-  let lastActivity = performance.now();
-  let readUpTo = 0;
-  let fail;
-  const failed = new Promise((_, reject) => (fail = reject));
-  const keep = (...args) => {
-    const line = args.map((a) => a?.message ?? String(a)).join(" ").trim();
-    lines.push(line);
-    lastActivity = performance.now();
-    $("detail").textContent = line.slice(0, 200);
-  };
-  const w = new Wllama3({ default: abs("./wllama3/wllama.wasm") }, {
-    logger: {
-      debug: keep,
-      log: keep,
-      warn: keep,
-      error: (...args) => {
-        keep(...args);
-        console.error(...args);
-        // An error event comes from the worker itself, which wllama would wait for forever.
-        if (args[0] instanceof Event) fail(new Error(`le moteur s'est arrêté (${args[0].message || "erreur inconnue"})`));
-      },
-    },
-  });
-  w.setCompat({ wasm: abs("./wllama3/compat/wllama.wasm"), worker: { code } });
-  // The engine only needs these from the model; slice() also tells how far it has read.
-  const source = {
-    size: blob.size,
-    name: "model.gguf",
-    stream: () => blob.stream(),
-    slice: (start, end, type) => {
-      readUpTo = Math.max(readUpTo, end ?? blob.size);
-      lastActivity = performance.now();
-      return blob.slice(start, end, type);
-    },
-  };
-  const t0 = performance.now();
-  const tick = setInterval(() => {
-    const pct = (100 * readUpTo) / blob.size;
-    $("bar").style.width = `${pct}%`;
-    $("progress-text").textContent = `Mise en route du moteur · ${fmt((performance.now() - t0) / 1000)} s · modèle lu à ${fmt(pct)} %`;
-    if (performance.now() - lastActivity > STALL_MS) {
-      fail(new Error(`le moteur ne répond plus depuis ${STALL_MS / 1000} s (dernière étape : ${lines.at(-1) || "démarrage"})`));
-    }
-  }, 500);
-  try {
-    await Promise.race([w.loadModel([source], { ...settings, n_parallel: 1 }), failed]);
-    // wllama 3.8 reports success even when llama.cpp could not read the file.
-    if (!(w.getModelMetadata().hparams.nLayer > 0)) {
-      throw new Error(lines.find((l) => /error loading model|failed to load/.test(l)) ?? "le modèle n'a pas pu être lu");
-    }
-  } catch (e) {
-    await shutDown(w);
-    throw e;
-  } finally {
-    clearInterval(tick);
-    $("detail").textContent = "";
-  }
-  const gpu = lines.map((l) => /offloaded (\d+)\/(\d+) layers to GPU/.exec(l)).find(Boolean);
-  const threads = w.getNumThreads();
-  const compat = !WebAssembly.Suspending || !hasMemory64();
-  return {
-    label: `moteur v3${compat ? " compat" : ""} · ${gpu && +gpu[1] > 0 ? `puce graphique (${gpu[1]}/${gpu[2]} couches)` : `processeur, ${threads} cœur${threads > 1 ? "s" : ""}`}`,
-    chat: async (messages, { maxTokens, signal, onText }) => {
-      let text = "";
-      await w.createChatCompletion({
-        messages,
-        stream: true,
-        max_tokens: maxTokens,
-        temperature: 0.7,
-        top_k: 40,
-        top_p: 0.9,
-        repeat_penalty: 1.1,
-        abortSignal: signal,
-        onData: (chunk) => {
-          const piece = chunk.choices?.[0]?.delta?.content;
-          if (piece) onText((text += piece));
-        },
-      });
-      return text;
-    },
-  };
-}
-
-// wllama 3 tries the graphics chip first, then the processor.
-const LADDER = ENGINE === "v2" ? SETTINGS
-  : navigator.gpu ? [SETTINGS[0], { ...SETTINGS[0], n_gpu_layers: 0 }, { ...SETTINGS[1], n_gpu_layers: 0 }]
-  : SETTINGS.map((s) => ({ ...s, n_gpu_layers: 0 }));
-
 async function load(model) {
   $("welcome").hidden = true;
   $("loading").hidden = false;
   const t0 = performance.now();
-  const errors = [];
-  // An address already in the Cache API goes first: no download at all.
-  const cache = await openCache();
-  const cached = await Promise.all(model.urls.map((u) => cache?.match(u).then(Boolean).catch(() => false) ?? false));
-  const urls = [...model.urls.filter((_, i) => cached[i]), ...model.urls.filter((_, i) => !cached[i])];
-  outer: for (const url of urls) {
-    for (const settings of LADDER) {
-      try {
-        if (errors.length) {
-          $("loading-title").textContent = settings.n_gpu_layers === 0 && LADDER[0].n_gpu_layers !== 0
-            ? "Nouvel essai sur le processeur…"
-            : "Nouvel essai avec moins de mémoire…";
-        }
-        engine = await (ENGINE === "v3" ? attemptV3 : attemptV2)(url, settings);
-        ctxSize = settings.n_ctx;
-        break outer;
-      } catch (e) {
-        const message = String(e?.message ?? e);
-        errors.push(message);
-        // A download error will not be cured by using less memory: next address.
-        if (/téléchargement|download|fetch|network|load failed/i.test(message)) continue outer;
-      }
-    }
-    // A saved copy that loads with no settings is dropped, so the next visit downloads it again.
-    await cache?.delete(url).catch(() => {});
-    delete blobs[url];
-  }
-  if (!engine) {
+  try {
+    engine = ENGINE === "v3"
+      ? await loadV3(model, {
+        onProgress: (loaded, total) => showProgress(loaded, total, false),
+        onStatus: (text) => ($("progress-text").textContent = text),
+        onRetry: (text) => ($("loading-title").textContent = text),
+        onDetail: (line) => ($("detail").textContent = line),
+        onEngine: (seconds, fraction) => {
+          $("bar").style.width = `${100 * fraction}%`;
+          $("progress-text").textContent = describeEngine(seconds, fraction);
+        },
+      })
+      : await loadV2(model);
+  } catch (e) {
     $("loading-title").textContent = "Le chargement a échoué";
-    $("progress-text").textContent = `${errors[0] ?? "erreur inconnue"}${errors.length > 1 ? ` (puis : ${errors.slice(1).join(" ; ")})` : ""}. Il faut une connexion internet la première fois, et assez de mémoire libre : fermez les autres onglets et réessayez.`;
+    $("progress-text").textContent = `${e.message}. Il faut une connexion internet la première fois, et assez de mémoire libre : fermez les autres onglets et réessayez.`;
+    $("detail").textContent = "";
     return;
   }
+  ctxSize = engine.ctx;
   $("loading").hidden = true;
-  if (errors.length) {
+  if (engine.errors.length) {
     const note = document.createElement("p");
     note.className = "note";
-    note.textContent = `Essais précédents : ${errors.join(" ; ")}`;
+    note.textContent = `Essais précédents : ${engine.errors.join(" ; ")}`;
     log.append(note);
   }
   $("badge").textContent = "chargée · marche hors ligne";
@@ -529,6 +312,31 @@ async function load(model) {
   $("new").disabled = false;
   showSuggestions();
   input.focus();
+}
+
+async function loadV2(model) {
+  const errors = [];
+  // An address already in the Cache API goes first: no download at all.
+  const all = model.sources.map(([url]) => url);
+  const cache = await openCache();
+  const cached = await Promise.all(all.map((u) => cache?.match(u).then(Boolean).catch(() => false) ?? false));
+  const urls = [...all.filter((_, i) => cached[i]), ...all.filter((_, i) => !cached[i])];
+  outer: for (const url of urls) {
+    for (const settings of SETTINGS) {
+      try {
+        if (errors.length) $("loading-title").textContent = "Nouvel essai avec moins de mémoire…";
+        return Object.assign(await attemptV2(url, settings), { ctx: settings.n_ctx, errors });
+      } catch (e) {
+        const message = String(e?.message ?? e);
+        errors.push(message);
+        // A download error will not be cured by using less memory: next address.
+        if (/téléchargement|download|fetch|network|load failed/i.test(message)) continue outer;
+      }
+    }
+    // A saved copy that loads with no settings is dropped, so the next visit downloads it again.
+    await cache?.delete(url).catch(() => {});
+  }
+  throw new Error(`${errors[0] ?? "erreur inconnue"}${errors.length > 1 ? ` (puis : ${errors.slice(1).join(" ; ")})` : ""}`);
 }
 
 // ---------- conversation ----------

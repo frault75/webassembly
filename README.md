@@ -98,6 +98,15 @@ Comme pour la retouche, il suffit de copier le dossier tel quel sur l'hébergeme
 - **Plusieurs cœurs** : le fichier `.htaccess` fourni (serveurs Apache) permet de les utiliser ; sans lui, ou sur iPhone, l'IA tourne sur un seul cœur.
 - **Ce qui a été testé, et ce qui ne l'a pas été** : tout le circuit (chargement, conversation, affichage au fil de l'eau, bouton Stop, mode iPhone) a été vérifié dans Chromium avec un mini-modèle de test aux poids aléatoires. Les vrais modèles n'ont pas pu être essayés depuis l'environnement de développement, qui n'a pas accès à Hugging Face.
 
+## Démo : Causette voit, une IA qui regarde vos photos
+
+[`demo/voit/`](demo/voit/) : on prend une photo (ou on en choisit une) et on pose des questions dessus : ce qu'il y a, ce qui est écrit, combien de personnes… Tout se passe sur l'appareil, la photo n'est envoyée nulle part.
+
+- **Le modèle** : LFM2.5-VL de Liquid AI (licence LFM Open License), en deux tailles : 450 millions de paramètres (environ 350 Mo, téléphone) ou 1,6 milliard (environ 1,3 Go, ordinateur). La page trouve les fichiers sur Hugging Face par leur niveau de compression (Q4_0 pour le modèle, Q8_0 pour la partie vision), avec la génération précédente (LFM2-VL) en secours.
+- **Le moteur** : wllama 3, partagé avec Causette dans [`demo/llm/`](demo/llm/), avec les mêmes correctifs pour l'iPhone. Pour l'installer sur un hébergement, copier `demo/llm/` à côté de `demo/voit/`.
+- **Les photos** sont réduites à 512 pixels de côté sur téléphone (768 sur ordinateur) avant d'être montrées à l'IA : bien plus rapide, et suffisant pour ce modèle.
+- **Ce qui a été testé** : tout le circuit (recherche des fichiers, téléchargement, lecture hors ligne à la visite suivante, photo, questions enchaînées), en mode iPhone simulé, avec un mini-modèle de vision aux poids aléatoires fabriqué pour l'occasion. Le vrai modèle n'a pas pu être essayé depuis l'environnement de développement, qui n'a pas accès à Hugging Face.
+
 ## Pourquoi un langage « pour agents IA » ?
 
 Un agent qui code travaille en boucle : il écrit, compile, lit les erreurs, corrige, puis vérifie. Clair raccourcit chaque étape de cette boucle.
