@@ -134,14 +134,22 @@ const SUGGESTIONS = [
 const $ = (id) => document.getElementById(id);
 const fmt = (v, d = 0) => v.toLocaleString("fr-FR", { maximumFractionDigits: d, minimumFractionDigits: d });
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isPhone = matchMedia("(pointer: coarse)").matches;
+// Memory settings to try, most comfortable first. The context (tokens of
+// conversation) and the batch size decide most of the memory besides the model.
+const SETTINGS = isPhone
+  ? [{ n_ctx: 2048, n_batch: 128 }, { n_ctx: 1024, n_batch: 64 }]
+  : [{ n_ctx: 4096, n_batch: 512 }, { n_ctx: 2048, n_batch: 128 }];
 const log = $("log");
 const input = $("input");
 
-const wllama = new Wllama({
+const PATHS = {
   "single-thread/wllama.wasm": new URL("./wllama/single-thread/wllama.wasm", location.href).href,
   "multi-thread/wllama.wasm": new URL("./wllama/multi-thread/wllama.wasm", location.href).href,
-}, { suppressNativeLog: true });
+};
 
+let wllama = null;
+let ctxSize = 0;
 let history = [];
 let busy = false;
 let controller = null;
@@ -156,39 +164,58 @@ for (const m of MODELS) {
   $("models").append(b);
 }
 
+// A Wllama instance can load a model only once, even if loading failed:
+// every attempt gets a fresh one, and a failed one is shut down to free its memory.
+async function attempt(url, settings) {
+  const w = new Wllama(PATHS, { suppressNativeLog: true });
+  try {
+    await w.loadModelFromUrl(url, {
+      ...settings,
+      // The multi-threaded build needs a shared memory that iOS refuses.
+      ...(isIOS ? { n_threads: 1 } : {}),
+      progressCallback: ({ loaded, total }) => {
+        const pct = total ? (100 * loaded) / total : 0;
+        $("bar").style.width = `${pct}%`;
+        $("progress-text").textContent = `${fmt(pct)} % · ${fmt(loaded / 1e6)} / ${fmt(total / 1e6)} Mo`;
+      },
+    });
+    return w;
+  } catch (e) {
+    await Promise.race([w.exit().catch(() => {}), new Promise((r) => setTimeout(r, 2000))]);
+    throw e;
+  }
+}
+
 async function load(model) {
   $("welcome").hidden = true;
   $("loading").hidden = false;
   const t0 = performance.now();
-  let lastError = null;
-  for (const url of model.urls) {
-    try {
-      await wllama.loadModelFromUrl(url, {
-        n_ctx: 4096,
-        // The multi-threaded build needs a shared memory that iOS refuses.
-        ...(isIOS ? { n_threads: 1 } : {}),
-        progressCallback: ({ loaded, total }) => {
-          const pct = total ? (100 * loaded) / total : 0;
-          $("bar").style.width = `${pct}%`;
-          $("progress-text").textContent = `${fmt(pct)} % · ${fmt(loaded / 1e6)} / ${fmt(total / 1e6)} Mo`;
-        },
-      });
-      lastError = null;
-      break;
-    } catch (e) {
-      lastError = e;
+  const errors = [];
+  outer: for (const url of model.urls) {
+    for (const settings of SETTINGS) {
+      try {
+        if (errors.length) $("loading-title").textContent = "Nouvel essai avec moins de mémoire…";
+        wllama = await attempt(url, settings);
+        ctxSize = settings.n_ctx;
+        break outer;
+      } catch (e) {
+        const message = String(e?.message ?? e);
+        errors.push(message);
+        // A download error will not be cured by using less memory: next address.
+        if (/download|fetch|status|404|403|network/i.test(message)) continue outer;
+      }
     }
   }
-  if (lastError) {
+  if (!wllama) {
     $("loading-title").textContent = "Le chargement a échoué";
-    $("progress-text").textContent = `${lastError.message ?? lastError}. Il faut une connexion internet la première fois, et Hugging Face doit être accessible depuis ce réseau.`;
+    $("progress-text").textContent = `${errors[0] ?? "erreur inconnue"}${errors.length > 1 ? ` (puis : ${errors.slice(1).join(" ; ")})` : ""}. Il faut une connexion internet la première fois, et assez de mémoire libre : fermez les autres onglets et réessayez.`;
     return;
   }
   $("loading").hidden = true;
   const threads = wllama.getNumThreads?.() ?? 1;
   $("badge").textContent = "chargée · marche hors ligne";
   $("badge").classList.add("ok");
-  $("stats").textContent = `${model.name} · ${threads} cœur${threads > 1 ? "s" : ""} · prête en ${fmt((performance.now() - t0) / 1000, 1)} s`;
+  $("stats").textContent = `${model.name} · ${threads} cœur${threads > 1 ? "s" : ""} · mémoire de ${fmt(ctxSize)} jetons · prête en ${fmt((performance.now() - t0) / 1000, 1)} s`;
   input.disabled = false;
   input.placeholder = "Écrivez votre message…";
   $("send").disabled = false;
@@ -247,8 +274,8 @@ async function send(text) {
   autosize();
   bubble("user", render(text));
   history.push({ role: "user", content: text });
-  // Keep the last turns only: the context window is 4096 tokens.
-  const recent = history.slice(-12);
+  // Keep the last turns only, so the conversation fits the context window.
+  const recent = history.slice(ctxSize >= 4096 ? -12 : ctxSize >= 2048 ? -6 : -2);
   const reply = bubble("assistant", "");
   reply.classList.add("cursor");
   $("send").textContent = "Stop";
@@ -259,7 +286,7 @@ async function send(text) {
   let text_ = "";
   try {
     text_ = await wllama.createChatCompletion([{ role: "system", content: SYSTEM }, ...recent], {
-      nPredict: 768,
+      nPredict: ctxSize >= 4096 ? 768 : ctxSize >= 2048 ? 512 : 256,
       sampling: { temp: 0.7, top_k: 40, top_p: 0.9, penalty_repeat: 1.1 },
       useCache: true,
       abortSignal: controller.signal,
