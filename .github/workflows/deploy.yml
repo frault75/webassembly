@@ -24,7 +24,7 @@ jobs:
           node-version: 22
       - run: npm test
       # The site is static: the playground compiles Clair in the browser.
-      - run: mkdir -p _site/demo && cp -r index.html clair.js src playground examples _site/ && cp -r demo/galaxies.html demo/retouche _site/demo/
+      - run: mkdir -p _site/demo && cp -r index.html clair.js src playground examples _site/ && cp -r demo/galaxies.html demo/retouche demo/relief _site/demo/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

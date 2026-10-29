@@ -82,3 +82,13 @@ test('mask enlargement, refinement and background blur run', async () => {
   e.bokeh(w, h, 12);
   assert.equal(new Uint8Array(e.memory.buffer, e.out_ptr(), 4)[3], 255);
 });
+
+test('relief/ holds the depth AI and the single-threaded engine', () => {
+  const relief = new URL('../demo/relief/', import.meta.url);
+  for (const f of ['index.html', 'ort.wasm-core.min.js', 'ort-wasm-simd.wasm', 'ort-wasm.wasm', '.htaccess']) {
+    assert.ok(statSync(new URL(f, relief)).size > 0, `relief/${f} missing`);
+  }
+  assert.ok(statSync(new URL('depth-anything-v2-small-q8.onnx', relief)).size > 30e6, 'the depth model is missing or truncated');
+  const page = readFileSync(new URL('index.html', relief), 'utf8');
+  assert.ok(page.includes('numThreads = 1'), 'the AI must run single-threaded (iOS)');
+});

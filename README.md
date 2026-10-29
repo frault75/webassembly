@@ -70,6 +70,16 @@ Pour reconstruire le dossier, il faut Rust (cible `wasm32-unknown-unknown`), pui
 cd demo/photo && npm install && node build.mjs
 ```
 
+## Démo : votre photo en 3D
+
+[`demo/relief/`](demo/relief/) : une IA estime la profondeur de chaque point d'une photo, puis la photo bouge en relief quand on penche le téléphone, qu'on glisse le doigt ou qu'on bouge la souris.
+
+- **L'IA** : Depth Anything V2 Small (licence Apache 2.0), dont j'ai réduit les poids à 8 bits (35 Mo au lieu de 99, pour une qualité visuellement identique). Elle tourne sur l'appareil grâce à ONNX Runtime Web en WebAssembly et estime la profondeur en 2 à 3 secondes.
+- **Le rendu 3D** : un shader WebGL suit, pour chaque pixel, un rayon à travers la carte de profondeur (« parallax occlusion mapping »). Les objets proches cachent vraiment ce qui est derrière eux quand on bouge.
+- **Les commandes** : inclinaison du téléphone (iPhone et Android), animation automatique, vue de la carte de profondeur, et export d'une vidéo de 5 secondes à partager.
+
+Comme pour la retouche, il suffit de copier le dossier tel quel sur l'hébergement.
+
 ## Pourquoi un langage « pour agents IA » ?
 
 Un agent qui code travaille en boucle : il écrit, compile, lit les erreurs, corrige, puis vérifie. Clair raccourcit chaque étape de cette boucle.
