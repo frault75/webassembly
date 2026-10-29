@@ -297,8 +297,9 @@ uniform sampler2D u_relief;
 uniform vec2 u_texel;
 float H(vec2 d) { vec4 t = texture(u_relief, v_uv + d * u_texel); return t.r * t.a; }
 void main() {
-  float dx = (H(vec2(1, -1)) + 2.0 * H(vec2(1, 0)) + H(vec2(1, 1)) - H(vec2(-1, -1)) - 2.0 * H(vec2(-1, 0)) - H(vec2(-1, 1))) * 3.0;
-  float dy = (H(vec2(-1, 1)) + 2.0 * H(vec2(0, 1)) + H(vec2(1, 1)) - H(vec2(-1, -1)) - 2.0 * H(vec2(0, -1)) - H(vec2(1, -1))) * 3.0;
+  // Sobel weights sum to 4: 0.75 matches the art's tuning (central differences × 3).
+  float dx = (H(vec2(1, -1)) + 2.0 * H(vec2(1, 0)) + H(vec2(1, 1)) - H(vec2(-1, -1)) - 2.0 * H(vec2(-1, 0)) - H(vec2(-1, 1))) * 0.75;
+  float dy = (H(vec2(-1, 1)) + 2.0 * H(vec2(0, 1)) + H(vec2(1, 1)) - H(vec2(-1, -1)) - 2.0 * H(vec2(0, -1)) - H(vec2(1, -1))) * 0.75;
   o = vec4(normalize(vec3(-dx, -dy, 1.0)) * 0.5 + 0.5, 1.0);
 }`;
 

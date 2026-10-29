@@ -85,8 +85,9 @@ pub fn spawn(g: &mut Game, sector: usize) {
             ring.hits_bullets = false;
             ring.z = -2.0;
             child(g, ring);
-            for i in 0..6 {
-                let mut t = part(g, S::Boss3Tourelle, 2, W / 2.0, -90.0, 520.0, 13.0, 28.0, 28.0);
+            // One turret on each of the ring's four segments.
+            for i in 0..4 {
+                let mut t = part(g, S::Boss3Tourelle, 2, W / 2.0, -90.0, 700.0, 13.0, 28.0, 28.0);
                 t.c = i as f32;
                 t.z = 1.0;
                 child(g, t);
@@ -144,8 +145,9 @@ pub fn update_part(g: &mut Game, i: usize, e: &mut Enemy, dt: f32) {
             let s = if e.mirror { 1.0 } else { -1.0 };
             let swing = (b.t * 1.4 + if e.mirror { PI } else { 0.0 }).sin() * 0.35;
             e.angle = std::f32::consts::FRAC_PI_2 + s * (0.35 + swing) - s * 0.0;
-            e.x = b.x + s * 70.0;
-            e.y = b.y + 10.0;
+            // The arm sockets of the body's art.
+            e.x = b.x + s * 72.0;
+            e.y = b.y - 22.0;
             let tip = (e.x + e.angle.cos() * 100.0, e.y + e.angle.sin() * 100.0);
             e.timer -= dt;
             if e.timer <= 0.0 && b.invul <= 0.0 {
@@ -198,13 +200,13 @@ pub fn update_part(g: &mut Game, i: usize, e: &mut Enemy, dt: f32) {
         }
         (2, _) => {
             // Turrets ride the ring and stream bullets outward.
-            let a = b.b + TAU * e.c / 6.0;
-            e.x = b.x + a.cos() * 108.0;
-            e.y = b.y + a.sin() * 108.0;
+            let a = b.b + TAU * e.c / 4.0;
+            e.x = b.x + a.cos() * 116.0;
+            e.y = b.y + a.sin() * 116.0;
             e.angle = a;
             e.timer -= dt;
             if e.timer <= 0.0 && b.invul <= 0.0 && phase < 2 {
-                e.timer = if phase == 0 { 0.32 } else { 0.22 };
+                e.timer = if phase == 0 { 0.24 } else { 0.16 };
                 g.bullet(e.x, e.y, a + 0.3, 150.0 * bs, S::BalleRonde, col);
             }
         }
@@ -212,8 +214,9 @@ pub fn update_part(g: &mut Game, i: usize, e: &mut Enemy, dt: f32) {
             // Wings beat; each beat pushes the gas and bullets down.
             let s = if e.mirror { 1.0 } else { -1.0 };
             let beat = (b.t * 6.0).sin();
-            e.x = b.x + s * 62.0;
-            e.y = b.y - 10.0;
+            // The wing sockets of the body's art.
+            e.x = b.x + s * 27.0;
+            e.y = b.y - 4.0;
             e.angle = std::f32::consts::FRAC_PI_2 - s * (0.9 + beat * 0.25);
             if beat > 0.98 && g.fx_rng.chance(0.3) {
                 let c = g.pal.gas[1];

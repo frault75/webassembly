@@ -143,6 +143,7 @@ async function fetchBytes(url) {
 
 async function load(ctx) {
   const mod = ctx.audioWorklet.addModule(WORKLET_URL.href);
+  mod.catch(() => {}); // awaited below; never an unhandled rejection if the wasm fails first
   let bytes = await fetchBytes(WASM_URL.href);
   if (!WebAssembly.validate(bytes)) bytes = await fetchBytes(WASM_FALLBACK_URL.href);
   await mod;

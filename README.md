@@ -193,7 +193,11 @@ Causette rassemble aussi les autres démos d'IA, avec le bouton + :
 - **Ce que fait le WebAssembly** : un gaz simulé en direct (fluides stables de Stam avec confinement de vorticité, 120 × 214 cellules, 20 itérations de pression par image) que les moteurs, les explosions et les trous noirs remuent ; 2 200 poussières et les braises des explosions portées par ses tourbillons ; jusqu'à 12 000 balles et 24 000 particules ; une grille de collisions ; des essaims qui volent en nuée. Une image de simulation coûte environ 2 ms sur un ordinateur de bureau.
 - **Le rendu** (WebGL2) : ciels procéduraux par secteur (nébuleuses, planète à anneaux, chantier spatial, nid organique, étoile du Cœur), vaisseaux éclairés en direct par les tirs et les explosions grâce à leurs cartes de relief, lumière en haute dynamique avec halo (bloom), ondes de choc qui déforment l'image, lentille gravitationnelle des trous noirs, aberration chromatique. La résolution s'adapte pour garder la fluidité.
 - **Les graphismes** ne sont pas des images : `atlas.js` dessine chaque vaisseau, boss, astéroïde et icône au chargement, en trois couches (couleur, lumière émise, relief).
-- **La musique** est composée en direct par un synthétiseur en Rust/WebAssembly qui tourne dans un AudioWorklet : une ambiance par scène et par secteur, qui s'intensifie avec le combat.
+- **La musique** est composée en direct par un synthétiseur en Rust/WebAssembly qui tourne dans un AudioWorklet, sans aucun fichier audio. Chaque scène a son ambiance : écran titre, chaque secteur, chaque boss, victoire, défaite, hangar. Elle monte en intensité avec le combat (batterie, arpèges, puis le thème complet). Les 26 bruitages sont synthétisés de la même façon ; les cristaux ramassés à la suite montent la gamme du morceau en cours.
+- **Ce qui a été testé** :
+  - des tests automatiques vérifient que le moteur est déterministe, que le premier secteur amène ses vagues et son boss, que chaque boss peut être vaincu et que toutes les armes à la fois restent stables dans tous les secteurs ;
+  - dans Chromium en mode iPhone : le pilotage au doigt (vrais événements tactiles), la bombe à deux doigts, une partie complète (boss, bilan, récompense, secteur suivant, fin), le clavier, et la musique qui démarre.
+  - Pas encore sur un vrai iPhone.
 
 ## Pourquoi un langage « pour agents IA » ?
 
