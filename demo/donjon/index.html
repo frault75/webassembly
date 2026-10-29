@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0d0a0f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Le Donjon · ton visage et tes mains sont tes armes</title>
+<meta name="description" content="Un roguelite à la caméra : chaque descente génère un nouveau donjon. Lance des sorts avec tes gestes et tes grimaces, esquive les coups en bougeant la tête. L'IA tourne sur ton téléphone.">
+<link rel="preload" href="polices/cinzel.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="polices/cinzel-decorative-900.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+  @font-face { font-family: "Cinzel"; src: url(polices/cinzel.woff2) format("woff2"); font-weight: 400 900; font-display: swap; }
+  @font-face { font-family: "Cinzel Decorative"; src: url(polices/cinzel-decorative-900.woff2) format("woff2"); font-weight: 900; font-display: swap; }
+  @font-face { font-family: "Alegreya Sans"; src: url(polices/alegreya-sans-500.woff2) format("woff2"); font-weight: 500; font-display: swap; }
+  @font-face { font-family: "Alegreya Sans"; src: url(polices/alegreya-sans-800.woff2) format("woff2"); font-weight: 800; font-display: swap; }
+
+  :root {
+    --nuit: #0d0a0f;
+    --pierre: #1b1518;
+    --pierre-2: #261d1f;
+    --pierre-3: #33272a;
+    --or: #e8c170;
+    --or-fonce: #b8893a;
+    --or-pale: #f6e3b0;
+    --braise: #ff7b39;
+    --sang: #d63a3f;
+    --mana: #7aa2ff;
+    --vie: #5fe0a0;
+    --texte: #f1e7d3;
+    --gris: #a8998a;
+    --ligne: rgba(232, 193, 112, 0.28);
+    --titre: "Cinzel", Georgia, serif;
+    --deco: "Cinzel Decorative", "Cinzel", Georgia, serif;
+    --corps: "Alegreya Sans", system-ui, -apple-system, sans-serif;
+    --emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--nuit); color: var(--texte); overflow: hidden; overscroll-behavior: none; }
+  body { font: 500 17px/1.45 var(--corps); -webkit-user-select: none; user-select: none; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  b, strong { font-weight: 800; }
+
+  /* ---------- backgrounds ---------- */
+  #bg, #jeu { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #bg { z-index: 0; }
+  #jeu { z-index: 2; touch-action: none; }
+  #voile { position: fixed; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(ellipse at 50% 30%, rgba(13, 10, 15, 0.1), rgba(13, 10, 15, 0.75) 75%); }
+  #video { position: fixed; z-index: 1; object-fit: cover; background: #000; transform: scaleX(-1); }
+  /* In play the camera image takes the light of the floor: a torchlit cellar,
+     a cold crypt, the red of the abyss. The tint flickers like the torches. */
+  #video.jeu { filter: sepia(0.25) saturate(1.15) contrast(1.08) brightness(0.88); }
+  #teinte { position: fixed; z-index: 1; pointer-events: none; mix-blend-mode: soft-light; animation: flamme 2.6s infinite; }
+  #teinte.b0 { background: radial-gradient(130% 90% at 50% 0%, rgba(255, 175, 85, 0.95), rgba(255, 120, 40, 0.4) 55%, rgba(25, 12, 0, 0.75)); }
+  #teinte.b1 { background: radial-gradient(130% 90% at 50% 0%, rgba(160, 180, 255, 0.95), rgba(100, 80, 210, 0.45) 55%, rgba(5, 0, 25, 0.75)); }
+  #teinte.b2 { background: radial-gradient(130% 90% at 50% 100%, rgba(255, 95, 30, 0.95), rgba(210, 45, 10, 0.45) 55%, rgba(25, 0, 0, 0.75)); }
+  @keyframes flamme { 0% { opacity: 0.82; } 13% { opacity: 0.96; } 27% { opacity: 0.78; } 41% { opacity: 0.92; } 55% { opacity: 0.84; } 72% { opacity: 1; } 86% { opacity: 0.86; } 100% { opacity: 0.82; } }
+  #video.bulle { z-index: 30; width: 92px; height: 92px; right: 14px; bottom: max(14px, env(safe-area-inset-bottom)); left: auto; top: auto; border-radius: 50%; border: 2px solid var(--or); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6), 0 0 0 4px rgba(13, 10, 15, 0.6); }
+  /* Over a panel the bubble moves to the top-left corner, out of the buttons' way. */
+  #video.bulle.haut { width: 70px; height: 70px; top: max(12px, env(safe-area-inset-top)); left: 12px; right: auto; bottom: auto; }
+  #bulle-etat.haut { top: calc(max(12px, env(safe-area-inset-top)) + 74px); left: 12px; right: auto; bottom: auto; width: 70px; }
+  #bulle-etat { position: fixed; z-index: 31; right: 14px; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 100px); width: 92px; text-align: center; font: 800 13px var(--corps); color: var(--or-pale); text-shadow: 0 1px 4px #000; pointer-events: none; }
+
+  /* ---------- screens ---------- */
+  .ecran { position: fixed; inset: 0; z-index: 5; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: max(18px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom)); }
+  .col { width: min(560px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  h1, h2, h3 { font-family: var(--titre); font-weight: 800; letter-spacing: 0.02em; margin: 0; }
+  .or-texte { background: linear-gradient(180deg, #fff3cf 0%, #f0c96f 45%, #a8742c 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+  /* Title */
+  #titre .col { min-height: 100%; justify-content: space-between; text-align: center; }
+  .titre-haut { padding-top: 6vh; }
+  .sur { font: 700 13px var(--titre); letter-spacing: 0.4em; color: var(--or); text-transform: uppercase; opacity: 0.85; margin: 0 0 4px; }
+  #titre h1 { font-family: var(--deco); font-weight: 900; font-size: clamp(46px, 15vw, 84px); line-height: 0.95; filter: drop-shadow(0 4px 18px rgba(255, 140, 40, 0.35)) drop-shadow(0 2px 2px #000); animation: lueur 4s ease-in-out infinite; }
+  @keyframes lueur { 50% { filter: drop-shadow(0 4px 26px rgba(255, 160, 60, 0.55)) drop-shadow(0 2px 2px #000); } }
+  .accroche { color: var(--or-pale); opacity: 0.9; margin: 14px auto 0; max-width: 30em; text-shadow: 0 2px 8px #000; }
+  .menu { display: flex; flex-direction: column; gap: 10px; width: min(360px, 100%); margin: 0 auto; }
+  .ligne { display: flex; gap: 10px; }
+  .ligne > * { flex: 1; }
+  .stats { font-size: 14px; color: var(--gris); margin: 6px 0 0; text-shadow: 0 1px 4px #000; }
+  .note { font-size: 12.5px; color: var(--gris); margin: 0; text-shadow: 0 1px 4px #000; }
+  .note a { color: var(--or); }
+
+  /* Buttons: stone plaques with a gold edge. */
+  .btn {
+    position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 10px 18px; cursor: pointer;
+    font: 700 16px var(--titre); letter-spacing: 0.03em; color: var(--or-pale);
+    background: linear-gradient(180deg, #3b2d26 0%, #261c18 100%); border: 1px solid rgba(232, 193, 112, 0.45); border-radius: 12px;
+    box-shadow: inset 0 1px 0 rgba(255, 230, 180, 0.15), inset 0 -2px 0 rgba(0, 0, 0, 0.35), 0 4px 14px rgba(0, 0, 0, 0.45);
+    transition: transform 0.08s, box-shadow 0.2s, border-color 0.2s;
+  }
+  .btn:active { transform: translateY(1px) scale(0.99); }
+  .btn:hover { border-color: var(--or); box-shadow: inset 0 1px 0 rgba(255, 230, 180, 0.2), 0 0 18px rgba(232, 193, 112, 0.25), 0 4px 14px rgba(0, 0, 0, 0.45); }
+  .btn.or { color: #2a1a08; background: linear-gradient(180deg, #ffe7a6 0%, #e8c170 40%, #b8893a 100%); border-color: #ffefc2; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 0 22px rgba(255, 170, 60, 0.35), 0 6px 18px rgba(0, 0, 0, 0.5); }
+  .btn.petit { min-height: 44px; font-size: 14px; padding: 8px 10px; }
+  .btn:disabled { opacity: 0.4; cursor: default; }
+  .btn .ames { font: 800 13px var(--corps); background: rgba(160, 120, 255, 0.25); border: 1px solid rgba(180, 150, 255, 0.5); color: #e2d6ff; border-radius: 999px; padding: 1px 8px; }
+  /* Gesture shortcut on a button, and the ring that fills while the hand holds it. */
+  .btn .num {
+    position: absolute; left: -8px; top: -8px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+    font: 800 13px var(--corps); color: #2a1a08; background: var(--or); box-shadow: 0 2px 6px #000;
+  }
+  .btn.vise { border-color: #fff; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.25), 0 0 26px rgba(255, 220, 140, 0.5); }
+  .btn.vise::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: 4px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--or-pale) calc(var(--p, 0) * 100%), transparent 0); }
+
+  /* ---------- panel: rewards, events, shop... ---------- */
+  #panneau-fond { position: fixed; inset: 0; z-index: 20; background: rgba(5, 3, 4, 0.55); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom)); overflow-y: auto; }
+  #panneau {
+    width: min(480px, 100%); max-height: 100%; overflow-y: auto; position: relative;
+    background: radial-gradient(120% 80% at 50% 0%, #2f2420 0%, #1a1315 60%, #140f11 100%);
+    border: 1px solid rgba(232, 193, 112, 0.55); border-radius: 18px; padding: 22px 18px 18px;
+    box-shadow: 0 0 0 4px #0d0a0f, 0 0 0 5px rgba(232, 193, 112, 0.25), 0 30px 80px rgba(0, 0, 0, 0.8);
+    animation: entre 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  }
+  @keyframes entre { from { opacity: 0; transform: translateY(14px) scale(0.97); } }
+  #panneau .icone { font: 54px/1 var(--emoji); text-align: center; margin: -4px 0 6px; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.6)); }
+  #panneau h2 { text-align: center; font-size: 22px; color: var(--or-pale); }
+  #panneau .sous { text-align: center; font: 700 12px var(--titre); letter-spacing: 0.25em; text-transform: uppercase; color: var(--or); opacity: 0.8; margin: 2px 0 8px; }
+  #panneau p { margin: 10px 0; color: #e7dbc6; }
+  #panneau .choix { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+  #panneau .choix .btn { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; text-align: left; font: 700 16px var(--corps); padding: 10px 16px 10px 22px; }
+  #panneau .choix .btn small { display: block; font-weight: 500; color: var(--gris); font-size: 13.5px; }
+  #panneau .bas { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+  #panneau .bas .btn { flex: 1; }
+  #panneau .barre { height: 10px; border-radius: 6px; background: #0c0809; border: 1px solid var(--ligne); overflow: hidden; margin: 12px 0 6px; }
+  #panneau .barre div { height: 100%; width: 0; background: linear-gradient(90deg, #b8893a, #ffe39a); transition: width 0.25s; box-shadow: 0 0 12px rgba(255, 210, 120, 0.6); }
+  #panneau .etat { font-size: 13.5px; color: var(--gris); min-height: 1.4em; text-align: center; }
+  #panneau .gains { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 10px 0; }
+  #panneau .gain { font: 800 15px var(--corps); background: rgba(0, 0, 0, 0.35); border: 1px solid var(--ligne); border-radius: 999px; padding: 4px 12px; }
+  #panneau .gain.vie { color: var(--vie); }
+  #panneau .gain.perte { color: #ff8c8c; }
+  #panneau .gain.or { color: var(--or); }
+  #panneau .gain.ame { color: #cdb8ff; }
+  #panneau .aide-geste { text-align: center; font-size: 13px; color: var(--gris); margin: 10px 0 0; }
+  .fermer { position: absolute; right: 10px; top: 10px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--ligne); background: rgba(0, 0, 0, 0.3); color: var(--or-pale); cursor: pointer; }
+
+  /* Spell cards, in panels (choices) and in combat. */
+  .cartes-choix { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 12px; margin-top: 14px; }
+  .sort {
+    --c: #e9e2cf; position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; cursor: pointer;
+    padding: 12px 8px 10px; border-radius: 14px; color: var(--texte);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--c) 16%, #231a1a) 0%, #160f10 100%);
+    border: 1.5px solid color-mix(in srgb, var(--c) 70%, #000); box-shadow: 0 0 16px color-mix(in srgb, var(--c) 22%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+  .sort .geste { font: 40px/1.1 var(--emoji); }
+  .sort .action { font: 800 11.5px var(--corps); color: color-mix(in srgb, var(--c) 70%, #fff); text-transform: uppercase; letter-spacing: 0.04em; }
+  .sort .nom { font: 700 14px var(--titre); color: var(--or-pale); line-height: 1.15; margin-top: 4px; }
+  .sort .effet { font-size: 12.5px; color: #d6c9b4; line-height: 1.25; }
+  .sort .plus { position: absolute; right: 6px; top: 6px; font: 800 11px var(--corps); color: #2a1a08; background: var(--or); border-radius: 999px; padding: 0 6px; }
+  .sort .rare { position: absolute; left: 6px; top: 6px; font: 800 10px var(--corps); color: #2a1a08; background: #c9a8ff; border-radius: 999px; padding: 0 6px; }
+  .sort.vise { outline: 3px solid #fff; outline-offset: 2px; }
+  .sort .num { position: absolute; left: -8px; top: -8px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 800 13px var(--corps); color: #2a1a08; background: var(--or); box-shadow: 0 2px 6px #000; }
+  .sort .jauge { position: absolute; left: 8px; right: 8px; bottom: 5px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #fff calc(var(--p, 0) * 100%), transparent 0); }
+
+  /* ---------- in play ---------- */
+  #hud { position: fixed; z-index: 10; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 10px; padding: max(8px, env(safe-area-inset-top)) 10px 0; pointer-events: none; }
+  #hud .vie { font: 17px/1 var(--emoji); letter-spacing: 1px; filter: drop-shadow(0 2px 3px #000); white-space: nowrap; }
+  #hud .vie.choc { animation: choc 0.4s; }
+  @keyframes choc { 30% { transform: scale(1.25) rotate(-4deg); } }
+  #hud .lieu { flex: 1; text-align: center; font: 700 12px var(--titre); letter-spacing: 0.08em; color: var(--or-pale); text-shadow: 0 1px 4px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #hud .bourse { font: 800 15px var(--corps); color: var(--or); text-shadow: 0 1px 4px #000; }
+  #hud button { pointer-events: auto; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--ligne); background: rgba(13, 10, 15, 0.65); color: var(--or-pale); font-size: 15px; cursor: pointer; }
+  #consigne {
+    position: fixed; z-index: 9; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); text-align: center; pointer-events: none;
+    background: rgba(13, 8, 8, 0.82); border: 1px solid var(--ligne); border-radius: 14px; padding: 7px 14px; font: 800 17px/1.3 var(--corps); color: #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  }
+  #consigne small { font-weight: 500; color: #e6d8c0; font-size: 14px; }
+  #consigne.alerte { border-color: #ff6b5b; background: rgba(90, 10, 10, 0.85); animation: alerte 0.6s infinite alternate; }
+  @keyframes alerte { to { box-shadow: 0 0 24px rgba(255, 80, 60, 0.6); } }
+  #consigne:empty { display: none; }
+  #cartes { position: fixed; z-index: 9; display: flex; gap: 8px; justify-content: center; pointer-events: none; }
+  /* In play the cards let the mirror show through: the hands making the gestures stay visible. */
+  #cartes .sort { background: linear-gradient(180deg, color-mix(in srgb, var(--c) 14%, rgba(35, 26, 26, 0.62)) 0%, rgba(22, 15, 16, 0.78) 100%); }
+  #cartes .sort { flex: 1; max-width: 150px; min-width: 0; padding: 8px 6px 12px; transition: opacity 0.2s, transform 0.2s; animation: pioche 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.3); }
+  #cartes .sort .geste { font-size: 36px; }
+  #cartes .sort .nom { font-size: 12.5px; }
+  #cartes .sort .effet { font-size: 11px; }
+  #cartes .sort.attend { opacity: 0.55; filter: saturate(0.5); }
+  #cartes .sort.charge { transform: translateY(-6px) scale(1.04); box-shadow: 0 0 26px color-mix(in srgb, var(--c) 60%, transparent); }
+  #cartes .sort.lance { animation: lance 0.35s forwards; }
+  #cartes .vide { flex: 1; max-width: 150px; }
+  @keyframes pioche { from { opacity: 0; transform: translateY(30px) scale(0.85); } }
+  @keyframes lance { to { opacity: 0; transform: translateY(-40px) scale(1.15); } }
+  #fondu { position: fixed; inset: 0; z-index: 25; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.35s ease; }
+  #fondu.on { opacity: 1; }
+  #jeu.mort { filter: grayscale(1) brightness(0.6); transition: filter 1.2s ease; }
+  #rouge { position: fixed; inset: 0; z-index: 8; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(200, 20, 20, 0.6)); }
+  #rouge.on { animation: rouge 0.6s; }
+  @keyframes rouge { 0% { opacity: 1; } 100% { opacity: 0; } }
+  .chargement-jeu { position: fixed; inset: 0; z-index: 3; display: grid; place-items: center; }
+
+  /* ---------- the map ---------- */
+  #carte { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+  #carte .barre {
+    flex: none; display: flex; align-items: center; gap: 10px; padding: max(10px, env(safe-area-inset-top)) 12px 10px;
+    background: linear-gradient(180deg, rgba(13, 10, 15, 0.95), rgba(13, 10, 15, 0.75)); border-bottom: 1px solid var(--ligne);
+  }
+  #carte .barre .titre-etage { flex: 1; min-width: 0; }
+  #carte .barre h2 { font-size: 17px; color: var(--or-pale); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #carte .barre .infos { font: 800 14px var(--corps); color: var(--gris); }
+  #carte .barre .infos span { margin-right: 10px; }
+  #carte .barre .rond { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--ligne); background: rgba(0, 0, 0, 0.35); color: var(--or-pale); cursor: pointer; font-size: 16px; flex: none; }
+  #reliques { flex: none; display: flex; gap: 6px; padding: 6px 12px; overflow-x: auto; min-height: 0; }
+  #reliques:empty { display: none; }
+  #reliques button { flex: none; font: 22px/1 var(--emoji); width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--ligne); background: rgba(0, 0, 0, 0.4); cursor: pointer; }
+  #carte-scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; position: relative; }
+  #carte-svg { display: block; width: 100%; }
+  #carte-svg .chemin { stroke: rgba(232, 193, 112, 0.25); stroke-width: 3; stroke-dasharray: 2 8; stroke-linecap: round; fill: none; }
+  #carte-svg .chemin.fait { stroke: var(--or); stroke-dasharray: none; opacity: 0.9; }
+  #carte-svg .salle circle.fond { fill: #1d1517; stroke: rgba(232, 193, 112, 0.35); stroke-width: 2; }
+  #carte-svg .salle.passee circle.fond { fill: #2c2016; stroke: var(--or-fonce); }
+  #carte-svg .salle.ici circle.fond { stroke: #fff; stroke-width: 3; }
+  #carte-svg .salle.dispo { cursor: pointer; }
+  #carte-svg .salle.dispo circle.fond { stroke: var(--or); stroke-width: 3; animation: dispo 1.4s ease-in-out infinite; }
+  #carte-svg .salle.vise circle.fond { stroke: #fff; fill: #3a2a18; }
+  @keyframes dispo { 50% { stroke-width: 6; stroke: #ffe8a8; } }
+  #carte-svg .salle text.ic { font-family: var(--emoji); text-anchor: middle; dominant-baseline: central; }
+  #carte-svg .salle.loin text.ic { opacity: 0.55; }
+  #carte-svg .salle text.n { font: 800 12px var(--corps); fill: #2a1a08; text-anchor: middle; dominant-baseline: central; }
+  #carte-svg .salle circle.n { fill: var(--or); }
+  #carte-svg .salle text.ap { font: 800 10px var(--corps); fill: var(--or-pale); text-anchor: middle; }
+  #carte .legende { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; padding: 8px 12px max(10px, env(safe-area-inset-bottom)); font-size: 12.5px; color: var(--gris); background: rgba(13, 10, 15, 0.85); border-top: 1px solid var(--ligne); }
+  #carte .legende b { color: var(--or-pale); font-weight: 800; }
+
+  /* ---------- sanctuary, book, help ---------- */
+  .entete { display: flex; align-items: center; gap: 10px; }
+  .entete h2 { flex: 1; font-size: 24px; }
+  .entete .btn { min-height: 40px; }
+  .ames-total { font: 800 16px var(--corps); color: #e2d6ff; background: rgba(160, 120, 255, 0.2); border: 1px solid rgba(180, 150, 255, 0.45); border-radius: 999px; padding: 4px 12px; }
+  .bloc { background: linear-gradient(180deg, rgba(40, 30, 28, 0.92), rgba(22, 16, 17, 0.92)); border: 1px solid var(--ligne); border-radius: 16px; padding: 14px; }
+  .bloc p { margin: 6px 0; }
+  .amelioration { display: grid; grid-template-columns: 48px 1fr auto; gap: 10px; align-items: center; }
+  .amelioration .ic { font: 34px/1 var(--emoji); text-align: center; }
+  .amelioration b { font-family: var(--titre); color: var(--or-pale); }
+  .amelioration small { display: block; color: var(--gris); font-size: 13.5px; }
+  .amelioration .niv { font: 800 12px var(--corps); color: var(--or); }
+  .amelioration .btn { min-height: 42px; font: 800 14px var(--corps); padding: 6px 12px; }
+  .onglets { display: flex; gap: 8px; }
+  .onglets .btn { flex: 1; min-height: 42px; }
+  .onglets .btn.on { border-color: var(--or); background: linear-gradient(180deg, #4a382c, #2f231d); }
+  .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .fiche { background: rgba(0, 0, 0, 0.3); border: 1px solid var(--ligne); border-radius: 14px; padding: 10px; text-align: center; }
+  .fiche .ic { font: 40px/1.15 var(--emoji); }
+  .fiche b { display: block; font-family: var(--titre); color: var(--or-pale); font-size: 14px; }
+  .fiche small { display: block; color: var(--gris); font-size: 12.5px; line-height: 1.3; margin-top: 4px; }
+  .fiche.inconnu .ic { filter: brightness(0) drop-shadow(0 0 1px rgba(232, 193, 112, 0.6)); opacity: 0.7; }
+  .aide h3 { color: var(--or-pale); font-size: 17px; margin: 4px 0; }
+  .aide p, .aide li { color: #e2d5bf; }
+  .aide ul { padding-left: 20px; margin: 6px 0; }
+  .reglage { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+  .reglage label { flex: 1; font-weight: 800; }
+  .reglage input[type=range] { flex: 1.4; accent-color: var(--or); }
+  #toast { position: fixed; z-index: 40; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); background: rgba(13, 10, 15, 0.92); border: 1px solid var(--or); border-radius: 12px; padding: 8px 14px; font-weight: 800; opacity: 0; pointer-events: none; transition: opacity 0.3s; max-width: calc(100% - 32px); text-align: center; }
+  #toast.on { opacity: 1; }
+  .debug { position: fixed; z-index: 50; left: 4px; bottom: 4px; font: 11px monospace; color: #9f9; background: rgba(0, 0, 0, 0.6); padding: 2px 4px; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div id="voile"></div>
+<video id="video" class="bulle" playsinline muted hidden></video>
+<div id="teinte" hidden></div>
+<div id="bulle-etat" hidden></div>
+<canvas id="jeu" hidden></canvas>
+<div id="rouge"></div>
+
+<!-- Title -->
+<section id="titre" class="ecran">
+  <div class="col">
+    <div class="titre-haut">
+      <p class="sur">sous ta maison</p>
+      <h1 class="or-texte">Le Donjon</h1>
+      <p class="accroche">Ton visage et tes mains sont tes armes. Chaque descente est un donjon nouveau : d'autres salles, d'autres monstres, d'autres trésors.</p>
+    </div>
+    <div class="menu">
+      <button id="b-continuer" class="btn or" type="button" hidden></button>
+      <button id="b-jouer" class="btn or" type="button">⚔️ Descendre</button>
+      <button id="b-jour" class="btn" type="button">📅 Donjon du jour</button>
+      <button id="b-eclair" class="btn" type="button">⚡ Épreuves éclair</button>
+      <button id="b-sanctuaire" class="btn" type="button">🔮 Sanctuaire <span class="ames" id="ames-titre">0</span></button>
+      <div class="ligne">
+        <button id="b-livre" class="btn petit" type="button">📖 Grimoire</button>
+        <button id="b-aide" class="btn petit" type="button">❓ Règles</button>
+        <button id="b-reglages" class="btn petit" type="button" aria-label="Réglages">⚙️</button>
+      </div>
+      <p class="stats" id="stats"></p>
+    </div>
+    <p class="note">Joue téléphone posé devant toi ou tenu à bout de bras, le visage bien éclairé. La caméra reste sur ton téléphone : la reconnaissance tourne en WebAssembly, rien n'est envoyé.</p>
+  </div>
+</section>
+
+<!-- The map of a floor -->
+<section id="carte" class="ecran" hidden>
+  <div class="barre">
+    <div class="titre-etage">
+      <h2 id="carte-titre"></h2>
+      <div class="infos" id="carte-infos"></div>
+    </div>
+    <button class="rond" id="b-deck" type="button" aria-label="Ton grimoire">📖</button>
+    <button class="rond" id="b-pause-carte" type="button" aria-label="Pause">⏸</button>
+  </div>
+  <div id="reliques"></div>
+  <div id="carte-scroll"><svg id="carte-svg"></svg></div>
+  <div class="legende" id="legende"></div>
+</section>
+
+<!-- The sanctuary -->
+<section id="sanctuaire" class="ecran" hidden>
+  <div class="col">
+    <div class="entete"><h2 class="or-texte">Sanctuaire</h2><span class="ames-total" id="ames-sanct"></span><button class="btn petit retour" type="button">Retour</button></div>
+    <div class="bloc"><p>Les âmes des monstres vaincus remontent jusqu'ici. Offre-les à l'autel : ce que tu achètes reste pour toutes tes prochaines descentes.</p></div>
+    <div id="ameliorations" class="col" style="gap:10px"></div>
+  </div>
+</section>
+
+<!-- Spells and monsters met -->
+<section id="livre" class="ecran" hidden>
+  <div class="col">
+    <div class="entete"><h2 class="or-texte">Grimoire</h2><button class="btn petit retour" type="button">Retour</button></div>
+    <div class="onglets"><button class="btn on" data-onglet="sorts" type="button">Sorts</button><button class="btn" data-onglet="monstres" type="button">Bestiaire</button><button class="btn" data-onglet="reliques" type="button">Reliques</button></div>
+    <div id="livre-contenu" class="grille"></div>
+  </div>
+</section>
+
+<!-- Rules -->
+<section id="aide" class="ecran" hidden>
+  <div class="col aide">
+    <div class="entete"><h2 class="or-texte">Règles</h2><button class="btn petit retour" type="button">Retour</button></div>
+    <div class="bloc">
+      <h3>⚔️ Lancer des sorts</h3>
+      <p>En combat, tu as 3 cartes en bas de l'écran. Chaque carte montre un <b>geste</b> : fais-le devant la caméra et tiens-le un instant, le sort part.</p>
+      <ul>
+        <li>Les mains : ✊ poing, ✋ main ouverte, ☝️ index, ✌️ V, 👍 pouce, 👎, 🤟.</li>
+        <li>Le visage : 😁 sourire, 😮 bouche ouverte, 😗 bisou, 😉 clin d'œil, 🤨 sourcils, 😌 yeux fermés.</li>
+        <li>Les couleurs 🟥🟦🟩🟨 : montre un objet de cette couleur, tout près de la caméra.</li>
+      </ul>
+    </div>
+    <div class="bloc">
+      <h3>🛡️ Esquiver</h3>
+      <p>Quand un monstre prépare un coup, une <b>zone rouge</b> apparaît sur ton miroir. Sors ta tête de la zone avant que le cercle se referme ! Certains monstres ont d'autres ruses : ferme les yeux devant la Méduse, ne bouge plus devant la Gargouille, ne souris pas quand le Fantôme hurle.</p>
+    </div>
+    <div class="bloc">
+      <h3>🗺️ Descendre</h3>
+      <p>Chaque étage est une carte : choisis ton chemin. ⚔️ combat, 💀 élite (dur, mais une relique), ❓ mystère, ⚡ épreuve (des défis éclair), 💰 trésor, 🛒 marchand, 🔥 feu de camp, 👑 le boss. Trois étages, trois boss. Ensuite, les Profondeurs n'ont pas de fond.</p>
+      <p>Hors combat, tu peux répondre avec la main : montre <b>1, 2 ou 3 doigts</b> pour choisir, 👍 pour continuer, ✋ pour passer. Ou touche l'écran.</p>
+    </div>
+    <div class="bloc">
+      <h3>⚡ Défis éclair</h3>
+      <p>Des ordres tombent, de plus en plus vite : souris, cache-toi, attrape la pièce avec ton nez, dis oui au roi… Fais-le avant que la mèche ait brûlé. Trois bougies : chaque défi raté en souffle une. Les boss en lancent quand ils changent de phase, et l'écran titre en propose sans fin.</p>
+    </div>
+    <div class="bloc">
+      <h3>🔮 Progresser</h3>
+      <p>Chaque monstre vaincu donne des âmes. Au Sanctuaire, elles débloquent pour toujours de nouveaux sorts, des reliques, plus de vie. Chaque partie est différente ; le Donjon du jour est le même pour tout le monde.</p>
+    </div>
+  </div>
+</section>
+
+<!-- Settings -->
+<section id="reglages" class="ecran" hidden>
+  <div class="col">
+    <div class="entete"><h2 class="or-texte">Réglages</h2><button class="btn petit retour" type="button">Retour</button></div>
+    <div class="bloc">
+      <div class="reglage"><label for="r-musique">🎵 Musique</label><input id="r-musique" type="range" min="0" max="1" step="0.05"></div>
+      <div class="reglage"><label for="r-sons">🔊 Sons</label><input id="r-sons" type="range" min="0" max="1" step="0.05"></div>
+    </div>
+    <div class="bloc">
+      <p>Tout est gardé dans ce navigateur : tes âmes, ton sanctuaire, ton bestiaire et ta partie en cours.</p>
+      <div class="ligne"><button id="b-tuto" class="btn petit" type="button">Revoir le tutoriel</button><button id="b-effacer" class="btn petit" type="button">Tout effacer</button></div>
+    </div>
+    <p class="note">Modèles d'IA MediaPipe de Google (Apache 2.0), polices Cinzel et Alegreya Sans (OFL). Musique et sons créés en direct par le navigateur.</p>
+  </div>
+</section>
+
+<!-- In play -->
+<div id="hud" hidden>
+  <div class="vie" id="hud-vie"></div>
+  <div class="lieu" id="hud-lieu"></div>
+  <div class="bourse" id="hud-or"></div>
+  <button id="b-pause" type="button" aria-label="Pause">⏸</button>
+</div>
+<div id="consigne" hidden></div>
+<div id="cartes" hidden></div>
+
+<div id="panneau-fond" hidden><div id="panneau"></div></div>
+<div id="toast"></div>
+<div id="fondu"></div>
+<div id="haut-sur" style="position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top);pointer-events:none"></div>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>

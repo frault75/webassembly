@@ -1,9 +1,9 @@
-// The AI models of Duel IA, all run by MediaPipe (Google, Apache 2.0) in
-// WebAssembly: single-threaded, ordinary 32-bit memory, which iOS accepts.
-// Each game loads only the models it needs, with a progress bar; a model
-// loaded once stays ready for the other games.
+// The AI models of Duel IA and Le Donjon, all run by MediaPipe (Google,
+// Apache 2.0) in WebAssembly: single-threaded, ordinary 32-bit memory, which
+// iOS accepts. Each game loads only the models it needs, with a progress bar;
+// a model loaded once stays ready for the other games.
 
-import { FilesetResolver, ObjectDetector, ImageClassifier, FaceDetector, PoseLandmarker, HandLandmarker } from "../mediapipe/vision_bundle.mjs";
+import { FilesetResolver, ObjectDetector, ImageClassifier, FaceDetector, FaceLandmarker, PoseLandmarker, HandLandmarker, GestureRecognizer } from "../mediapipe/vision_bundle.mjs";
 
 const here = (path) => new URL(`../${path}`, import.meta.url).href;
 
@@ -40,6 +40,18 @@ export const MODELS = {
     file: "modeles/hand_landmarker.task",
     bytes: 7819105,
     create: (fileset, baseOptions) => HandLandmarker.createFromOptions(fileset, { baseOptions, runningMode: "VIDEO", numHands: 2 }),
+  },
+  expressions: {
+    name: "lecteur d'expressions",
+    file: "modeles/face_landmarker.task",
+    bytes: 3758596,
+    create: (fileset, baseOptions) => FaceLandmarker.createFromOptions(fileset, { baseOptions, runningMode: "VIDEO", numFaces: 1, outputFaceBlendshapes: true }),
+  },
+  gestes: {
+    name: "lecteur de gestes",
+    file: "modeles/gesture_recognizer.task",
+    bytes: 8373440,
+    create: (fileset, baseOptions) => GestureRecognizer.createFromOptions(fileset, { baseOptions, runningMode: "VIDEO", numHands: 2 }),
   },
 };
 
@@ -113,6 +125,7 @@ function warmUp(task) {
   blank.width = blank.height = 64;
   blank.getContext("2d").fillRect(0, 0, 64, 64);
   if (task.detectForVideo) task.detectForVideo(blank, stamp());
+  else if (task.recognizeForVideo) task.recognizeForVideo(blank, stamp());
   else task.classifyForVideo(blank, stamp());
 }
 

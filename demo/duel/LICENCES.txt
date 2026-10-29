@@ -13,6 +13,8 @@ licence Apache 2.0 :
 - blaze_face_short_range.tflite (détection de visage)
 - pose_landmarker_lite.task (squelette du corps)
 - hand_landmarker.task (points des mains)
+- face_landmarker.task (points du visage et expressions, utilisé par Le Donjon)
+- gesture_recognizer.task (gestes des mains, utilisé par Le Donjon)
 
                                  Apache License
                            Version 2.0, January 2004
