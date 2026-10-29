@@ -1,4 +1,5 @@
 node_modules/
 *.wasm
+!demo/retouche/*.wasm
 *.png
 demo/*/target/

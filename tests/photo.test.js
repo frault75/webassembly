@@ -1,0 +1,64 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, statSync } from 'node:fs';
+import { processJS } from '../demo/photo/kernel.js';
+
+// demo/retouche/ is built by demo/photo/build.mjs (needs Rust and npm); these
+// tests check the committed folder without either.
+const dir = new URL('../demo/retouche/', import.meta.url);
+const html = readFileSync(new URL('index.html', dir), 'utf8');
+
+async function kernels(name) {
+  const m = new RegExp(`const ${name} = "([A-Za-z0-9+/=]+)"`).exec(html);
+  assert.ok(m, `${name} is not embedded: run node demo/photo/build.mjs`);
+  return (await WebAssembly.instantiate(Buffer.from(m[1], 'base64'))).instance.exports;
+}
+
+test('retouche/ holds everything a static host needs', () => {
+  for (const f of ['index.html', 'ort.wasm.min.js', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm', '.htaccess']) {
+    assert.ok(statSync(new URL(f, dir)).size > 0, `${f} missing`);
+  }
+  assert.ok(statSync(new URL('silueta.onnx', dir)).size > 40e6, 'the cut-out model is missing or truncated');
+  assert.ok(!html.includes('/*WASM_') && !html.includes('/*KERNEL_JS*/'), 'build placeholders left in index.html');
+});
+
+test('the WebAssembly pipeline and its JavaScript twin give the same picture', async () => {
+  const [w, h] = [97, 41];
+  const src = Uint8Array.from({ length: w * h * 4 }, (_, i) => (Math.sin(i * 0.37) * 70 + 128 + ((i * 7919) % 37)) & 255);
+  const mask = Uint8Array.from({ length: w * h }, (_, i) => ((i % w) < w / 2 ? 255 : 20));
+  const bg = new Uint8Array(w * h * 4).fill(80);
+  const p = { top: 4, rows: h - 8, y0: 100, fullW: w, fullH: 300, denoise: 0.6, sharpen: 0.7, exposure: 0.4, contrast: 0.3, saturation: -0.2, temperature: 0.5, vignette: 0.6, bgMode: 2, bgColor: 0x204060 };
+  const b = { w, h, src, mask, bg, out: new Uint8ClampedArray(w * h * 4), planes: Array.from({ length: 6 }, () => new Float32Array(w * h)) };
+  processJS(b, p);
+  for (const [name, simd] of [['WASM_SIMD', 1], ['WASM_SCALAR', 0]]) {
+    const e = await kernels(name);
+    assert.equal(e.has_simd(), simd);
+    e.band_alloc(w, h);
+    const mem = new Uint8Array(e.memory.buffer);
+    mem.set(src, e.band_src());
+    mem.set(mask, e.band_mask());
+    mem.set(bg, e.band_bg());
+    e.process(p.top, p.rows, p.y0, p.fullW, p.fullH, p.denoise, p.sharpen, p.exposure, p.contrast, p.saturation, p.temperature, p.vignette, p.bgMode, p.bgColor);
+    const out = new Uint8Array(e.memory.buffer, e.band_out(), w * p.rows * 4);
+    let worst = 0;
+    for (let i = 0; i < out.length; i++) worst = Math.max(worst, Math.abs(out[i] - b.out[i]));
+    assert.ok(worst <= 1, `${name} differs from JavaScript by ${worst}/255`);
+  }
+});
+
+test('mask enlargement, refinement and background blur run', async () => {
+  const e = await kernels('WASM_SIMD');
+  const [w, h] = [120, 80];
+  e.image_alloc(w, h);
+  const small = e.small_alloc(16);
+  new Uint8Array(e.memory.buffer).set([0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255], small);
+  e.upscale_mask(4, 4, w, h);
+  let m = new Uint8Array(e.memory.buffer, e.mask_ptr(), w * h);
+  assert.equal(m[0], 0);
+  assert.equal(m[w - 1], 255);
+  e.refine_mask(w, h, 3, 0.0008);
+  m = new Uint8Array(e.memory.buffer, e.mask_ptr(), w * h);
+  assert.ok(m[w - 1] > 200 && m[0] < 50);
+  e.bokeh(w, h, 12);
+  assert.equal(new Uint8Array(e.memory.buffer, e.out_ptr(), 4)[3], 255);
+});
