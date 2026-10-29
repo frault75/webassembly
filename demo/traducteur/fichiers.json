@@ -1,0 +1,123 @@
+{
+ "modeles": {
+  "source": "https://storage.googleapis.com/bergamot-models-sandbox/0.3.4/ (Firefox Translations, Mozilla, modèles « tiny »)",
+  "licence": "MPL-2.0",
+  "pivot": "en",
+  "langues": [
+   "fr",
+   "en",
+   "es"
+  ],
+  "paires": {
+   "fren": {
+    "model": {
+     "path": "modeles/fren/model.fren.intgemm.alphas.bin.gz",
+     "size": 17140961,
+     "gz": 12641455,
+     "sha256": "185f76d24c2d400fe4ea0cb2487df77722641b97a3ef10633872e8a7fdf40e09"
+    },
+    "lex": {
+     "path": "modeles/fren/lex.50.50.fren.s2t.bin.gz",
+     "size": 8818768,
+     "gz": 4572325,
+     "sha256": "3148abf21ea98a4d69d0e4504e0d68a6c060204a9b9a39b76855aee1d5b2c8ea"
+    },
+    "vocab": {
+     "path": "modeles/vocab.fren.spm.gz",
+     "size": 831382,
+     "gz": 419490,
+     "sha256": "4c84b95b62c930f0791466d73eb996841eef474c96d0c2f0e6c6d80640f2005a"
+    }
+   },
+   "enfr": {
+    "model": {
+     "path": "modeles/enfr/model.enfr.intgemm.alphas.bin.gz",
+     "size": 17140961,
+     "gz": 12293706,
+     "sha256": "0678019c4d74c8c81d2de17e3e58d3aba5f5eb48f5595d9240c17f69d30461de"
+    },
+    "lex": {
+     "path": "modeles/enfr/lex.50.50.enfr.s2t.bin.gz",
+     "size": 7886500,
+     "gz": 4015457,
+     "sha256": "38fb44bad1fd5f1e6bfdcf15cc8baa09d61aad2a4f9c587914e24e7b5c25c32c"
+    },
+    "vocab": {
+     "path": "modeles/vocab.fren.spm.gz",
+     "size": 831382,
+     "gz": 419490,
+     "sha256": "4c84b95b62c930f0791466d73eb996841eef474c96d0c2f0e6c6d80640f2005a"
+    }
+   },
+   "enes": {
+    "model": {
+     "path": "modeles/enes/model.enes.intgemm.alphas.bin.gz",
+     "size": 17140755,
+     "gz": 12602840,
+     "sha256": "fa7460037a3163e03fe1d23602f964bff2331da6ee813637e092ddf37156ef53"
+    },
+    "lex": {
+     "path": "modeles/enes/lex.50.50.enes.s2t.bin.gz",
+     "size": 3347104,
+     "gz": 1720689,
+     "sha256": "3a113d713dec3cf1d12bba5b138ae616e28bba4bbc7fe7fd39ba145e26b86d7f"
+    },
+    "vocab": {
+     "path": "modeles/vocab.esen.spm.gz",
+     "size": 825463,
+     "gz": 413863,
+     "sha256": "909b1eea1face0d7f90a474fe29a8c0fef8d104b6e41e65616f864c964ba8845"
+    }
+   },
+   "esen": {
+    "model": {
+     "path": "modeles/esen/model.esen.intgemm.alphas.bin.gz",
+     "size": 17140755,
+     "gz": 13215947,
+     "sha256": "4b6b7f451094aaa447d012658af158ffc708fc8842dde2f871a58404f5457fe0"
+    },
+    "lex": {
+     "path": "modeles/esen/lex.50.50.esen.s2t.bin.gz",
+     "size": 3860888,
+     "gz": 1978527,
+     "sha256": "f11a2c23ef85ab1fee1c412b908d69bc20d66fd59faa8f7da5a5f0347eddf969"
+    },
+    "vocab": {
+     "path": "modeles/vocab.esen.spm.gz",
+     "size": 825463,
+     "gz": 413863,
+     "sha256": "909b1eea1face0d7f90a474fe29a8c0fef8d104b6e41e65616f864c964ba8845"
+    }
+   }
+  }
+ },
+ "ocr": {
+  "source": "tessdata_best (Tesseract OCR), paquets npm @tesseract.js-data/*@1.0.0",
+  "licence": "Apache-2.0",
+  "langues": {
+   "fr": {
+    "code": "fra",
+    "path": "ocr/langues/fra.traineddata.gz",
+    "gz": 707406
+   },
+   "en": {
+    "code": "eng",
+    "path": "ocr/langues/eng.traineddata.gz",
+    "gz": 2952873
+   },
+   "es": {
+    "code": "spa",
+    "path": "ocr/langues/spa.traineddata.gz",
+    "gz": 2100190
+   }
+  }
+ },
+ "moteurs": {
+  "bergamot/bergamot-translator-worker.js": 80474,
+  "bergamot/bergamot-translator-worker.wasm": 5174294,
+  "ocr/tesseract.esm.min.js": 63174,
+  "ocr/worker.min.js": 111269,
+  "ocr/tesseract-core-simd-lstm.js": 89271,
+  "ocr/tesseract-core-simd-lstm.wasm": 2857601
+ }
+}

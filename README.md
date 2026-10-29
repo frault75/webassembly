@@ -88,7 +88,8 @@ Causette rassemble aussi les autres démos d'IA, avec le bouton + :
 
 - **Photo** : on joint une image et on pose une question dessus. Causette libère la mémoire de son modèle de conversation et charge le modèle de vision de [Causette voit](#démo--causette-voit-une-ia-qui-regarde-vos-photos), qui reste ensuite pour la conversation : un téléphone n'a pas la place pour deux modèles à la fois.
 - **Document** : on joint un PDF ou un texte, et Causette répond à partir de lui en citant les pages, avec la recherche de [Causette lit](#démo--causette-lit-discutez-avec-un-pdf). pdf.js n'est chargé qu'à ce moment-là.
-- **Sur un hébergement**, copier `demo/llm/` et `demo/lit/` à côté de `demo/causette/`.
+- **Traduire** : un mode où les messages (ou le texte d'une photo, d'un menu, d'un panneau) sont traduits par le [traducteur hors ligne](#démo--traducteur-hors-ligne), sans passer par l'IA de conversation. Sur téléphone, le modèle de conversation attend sur l'appareil pendant ce temps et revient ensuite.
+- **Sur un hébergement**, copier `demo/llm/`, `demo/lit/` et `demo/traducteur/` à côté de `demo/causette/`.
 
 - **Le moteur** : wllama, c'est-à-dire llama.cpp (le moteur de référence pour faire tourner des modèles de langage) compilé en WebAssembly. L'ancien moteur est la version 2.3.7, dont la variante un seul cœur emploie une mémoire ordinaire en 32 bits, compatible iPhone. La version 2.4 passe en mémoire 64 bits (Memory64), ce que Safari refuse.
 - **Le moteur v3, par défaut depuis qu'il marche sur iPhone** (l'ancien reste accessible avec `?moteur=v2`, sans photos ni documents) : wllama 3.8 sait calculer sur la puce graphique (WebGPU), là où le navigateur le permet.
@@ -131,6 +132,17 @@ Causette rassemble aussi les autres démos d'IA, avec le bouton + :
 - **L'IA** : Qwen 2.5 Coder (licence Apache 2.0), 0,5 milliard de paramètres sur téléphone, 1,5 milliard sur ordinateur, via le moteur partagé de [`demo/llm/`](demo/llm/), avec une mémoire de 4 096 jetons.
 - **Sur téléphone** : des flèches et une touche Espace apparaissent sous le jeu quand le programme lit le clavier.
 - **Ce qui a été testé** : la boucle de correction avec des réponses préparées (tests automatiques : l'erreur et sa correction exacte sont bien renvoyées, l'IA abandonne proprement après 4 essais) ; toute la page en mode iPhone simulé avec le mini-modèle de test, y compris les flèches tactiles et l'affichage des erreurs d'exécution. La qualité du code écrit par le vrai modèle n'a pas pu être mesurée ici : une petite IA réussit les jeux simples, moins les compliqués.
+
+## Démo : traducteur hors ligne
+
+[`demo/traducteur/`](demo/traducteur/) : un traducteur qui tourne entièrement sur l'appareil, pour le texte et les photos. Ni compte ni serveur : rien de ce qu'on écrit ou photographie n'est envoyé, et une fois chargé il marche en mode avion.
+
+- **La traduction** : Bergamot, le moteur des traductions hors ligne de Firefox, compilé en WebAssembly, avec les modèles « tiny » de Mozilla (licence MPL 2.0). Français, anglais et espagnol ; entre le français et l'espagnol, la traduction passe par l'anglais. Une phrase se traduit en quelques centièmes de seconde.
+- **Les photos** : on photographie un menu, un panneau ou un document ; Tesseract (licence Apache 2.0) lit le texte, qu'on peut corriger avant de le traduire.
+- **iPhone** : les deux moteurs tournent sur un seul cœur, en mémoire 32 bits ordinaire. Les blocs de mémoire du moteur de traduction ont été réduits (de 128 à 16 Mo, trois octets changés dans le fichier WebAssembly, documentés dans `build.mjs`) : un modèle prend environ 240 Mo au lieu de 440.
+- **Hors ligne** : la page garde ses fichiers sur l'appareil, et un bouton enregistre d'un coup toutes les langues avant un voyage (78 Mo en tout).
+- **Réutilisable** : `demo/traducteur/translate.js` offre la traduction et la lecture de photos à d'autres pages, comme Causette.
+- **Ce qui a été testé** : de vraies traductions et la lecture d'une photo de menu, dans Chromium en mode iPhone simulé, y compris hors ligne après rechargement. Pas encore sur un vrai iPhone. Les modèles sont petits : la traduction peut se tromper, surtout sur les menus.
 
 ## Pourquoi un langage « pour agents IA » ?
 

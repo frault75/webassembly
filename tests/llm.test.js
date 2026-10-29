@@ -62,4 +62,6 @@ test('Causette gathers the other demos: photos through the vision model, documen
   assert.ok(/await engine\?\.release\?\.\(\);\s+engine = null;\s+const ui/.test(page), 'the previous model must be released first');
   assert.ok(loader.includes('release: () =>'), 'llm.js engines must be releasable');
   assert.ok(page.includes('data: m.image.slice(0)'), 'the engine must get a copy of the photo');
+  // Translation goes through the translator's module, loaded on demand.
+  assert.ok(page.includes('id="tool-translate"') && page.includes('import("../traducteur/translate.js")'));
 });

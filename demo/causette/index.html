@@ -91,6 +91,9 @@
   .sources summary { cursor: pointer; color: var(--text); }
   .sources blockquote { margin: 6px 0 0; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--panel-2); border-radius: 6px; }
   mark { background: rgba(124, 92, 255, 0.35); color: inherit; border-radius: 3px; }
+  .attached select { font: inherit; font-size: 13px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 2px 4px; }
+  .label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .copy { font: inherit; font-size: 13px; margin-top: 6px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 3px 10px; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -121,6 +124,7 @@
     <div class="menu" id="menu" hidden>
       <button type="button" id="tool-photo"><b>Photo</b><span>Montrez une image à Causette et posez une question dessus</span></button>
       <button type="button" id="tool-document"><b>Document</b><span>Un PDF ou un texte : Causette répond à partir de lui, en citant les pages</span></button>
+      <button type="button" id="tool-translate"><b>Traduire</b><span>Un texte ou une photo (menu, panneau) : français, anglais, espagnol, hors ligne</span></button>
       <button type="button" id="new"><b>Nouvelle conversation</b><span>Efface les messages ; le document reste joint</span></button>
     </div>
     <div class="attachments" id="attachments"></div>
@@ -153,6 +157,8 @@ const SUGGESTIONS = [
 ];
 const PHOTO_SUGGESTIONS = ["Décris cette image", "Qu'est-ce que c'est ?", "Lis le texte qui est écrit"];
 const DOCUMENT_SUGGESTIONS = ["De quoi parle ce document ?", "Quels sont les points importants ?", "Y a-t-il des dates ou des montants ?"];
+const TRANSLATE_SUGGESTIONS = ["Où se trouve la gare la plus proche ?", "Je voudrais l'addition, s'il vous plaît.", "Je suis allergique aux arachides."];
+const LANGUAGE_NAMES = { fr: "français", en: "anglais", es: "espagnol" };
 // Photos are reduced before the AI sees them: much faster, and enough for the vision model.
 const MAX_SIDE = isPhone ? 512 : 768;
 
@@ -176,6 +182,8 @@ let chosen = null; // the conversation model the user picked
 let seeing = false; // the engine is the vision model
 let photo = null; // { bytes, url }: goes with the next message
 let doc = null; // the document Causette answers from
+let translating = null; // { from: "auto" | code, to: code } while the translation mode is on
+let translator = null; // the translator module, loaded on first use
 let ctxSize = 0;
 let history = [];
 let busy = false;
@@ -428,7 +436,7 @@ function note(text) {
   $("chat").scrollTop = $("chat").scrollHeight;
 }
 
-function showSuggestions(list = photo ? PHOTO_SUGGESTIONS : doc ? DOCUMENT_SUGGESTIONS : SUGGESTIONS) {
+function showSuggestions(list = translating ? TRANSLATE_SUGGESTIONS : photo ? PHOTO_SUGGESTIONS : doc ? DOCUMENT_SUGGESTIONS : SUGGESTIONS) {
   $("suggestions")?.remove();
   const box = document.createElement("div");
   box.className = "chips";
@@ -456,6 +464,85 @@ $("tool-document").addEventListener("click", () => {
   $("doc-file").click();
 });
 
+$("tool-translate").addEventListener("click", async () => {
+  $("menu").hidden = true;
+  if (translating) return;
+  translating = { from: "auto", to: navigator.language?.startsWith("en") ? "fr" : "en" };
+  showAttachments();
+  input.placeholder = "Texte à traduire, ou joignez une photo…";
+  note("Mode traduction : vos messages sont traduits sur l'appareil par Bergamot, le moteur hors ligne de Firefox, sans passer par l'IA de conversation. Le ✕ en bas le referme.");
+  showSuggestions();
+  // A phone has no room for both: the conversation model waits on the device and comes back afterwards.
+  if (isPhone && engine) {
+    await engine.release?.();
+    engine = null;
+  }
+});
+
+async function stopTranslating() {
+  translating = null;
+  showAttachments();
+  input.placeholder = "Écrivez votre message…";
+  note("Mode traduction fermé : Causette reprend la conversation.");
+  showSuggestions();
+  await translator?.release();
+}
+
+async function translateMessage(text, image) {
+  const user = bubble("user", (image ? `<img src="${image.url}" alt="Votre photo">` : "") + render(text || ""));
+  const reply = bubble("assistant", `<div class="label">Traduction…</div><div class="cursor"></div>`);
+  const label = reply.querySelector(".label");
+  const out = reply.querySelector(".cursor");
+  const onStatus = (s) => (label.textContent = s.message);
+  try {
+    translator ??= await import("../traducteur/translate.js");
+    let source = text;
+    if (image) {
+      // Text is read in the chosen language; when it is "detected", in the one we translate from most often.
+      const reading = translating.from !== "auto" ? translating.from : translating.to === "fr" ? "en" : "fr";
+      label.textContent = "Lecture du texte de la photo…";
+      source = (await translator.recognize(await downscale(image.file, 1600), reading, { onStatus })).trim();
+      if (!source) throw new Error("aucun texte n'a été trouvé sur la photo");
+      user.insertAdjacentHTML("beforeend", `<div class="label" style="margin-top:6px">Texte lu sur la photo :</div>${render(source)}`);
+    }
+    const from = translating.from !== "auto" ? translating.from : translator.detectLanguage(source) ?? "fr";
+    const to = translating.to !== from ? translating.to : from === "fr" ? "en" : "fr";
+    const t0 = performance.now();
+    const result = await translator.translate(source, from, to, { onStatus });
+    label.textContent = `Traduction ${LANGUAGE_NAMES[from]} → ${LANGUAGE_NAMES[to]} · ${fmt((performance.now() - t0) / 1000, 1)} s`;
+    out.classList.remove("cursor");
+    out.innerHTML = render(result);
+    const copy = document.createElement("button");
+    copy.className = "copy";
+    copy.textContent = "Copier";
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(result);
+        copy.textContent = "Copié";
+      } catch {
+        copy.textContent = "Copie impossible";
+      }
+    });
+    reply.append(copy);
+  } catch (e) {
+    out.classList.remove("cursor");
+    label.textContent = "La traduction a échoué";
+    out.textContent = e.message ?? String(e);
+  }
+}
+
+// The photo at most `side` pixels wide or high: enough to read text, light enough for a phone.
+async function downscale(file, side) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+  return canvas;
+}
+
 function showAttachments() {
   const box = $("attachments");
   box.replaceChildren();
@@ -476,6 +563,13 @@ function showAttachments() {
     showAttachments();
     showSuggestions();
   });
+  if (translating) {
+    const options = (list, value) => list.map(([code, name]) => `<option value="${code}"${code === value ? " selected" : ""}>${name}</option>`).join("");
+    const languages = Object.entries(LANGUAGE_NAMES);
+    add(`<span>Traduire</span><select id="tr-from" aria-label="Langue de départ">${options([["auto", "langue détectée"], ...languages], translating.from)}</select>→<select id="tr-to" aria-label="Langue d'arrivée">${options(languages, translating.to)}</select>`, stopTranslating);
+    $("tr-from").addEventListener("change", (e) => (translating.from = e.target.value));
+    $("tr-to").addEventListener("change", (e) => (translating.to = e.target.value));
+  }
   if (doc) add(`<span>Document : ${escape(doc.name)} · ${doc.pages.length} page${doc.pages.length > 1 ? "s" : ""}</span>`, () => {
     doc = null;
     showAttachments();
@@ -502,7 +596,7 @@ $("photo-file").addEventListener("change", async (e) => {
   e.target.value = "";
   if (!file) return;
   try {
-    photo = await toJpeg(file);
+    photo = { ...(await toJpeg(file)), file };
   } catch {
     note("Cette image n'a pas pu être ouverte. Essayez une photo JPEG ou PNG.");
     return;
@@ -567,7 +661,21 @@ async function switchEngine(model, title, why) {
 }
 
 async function send(text) {
-  if (busy || !engine) return;
+  if (busy || !chosen) return;
+  if (translating) {
+    if (!text.trim() && !photo) return;
+    $("suggestions")?.remove();
+    busy = true;
+    input.value = "";
+    autosize();
+    const image = photo;
+    photo = null;
+    showAttachments();
+    $("send").disabled = true;
+    await translateMessage(text.trim(), image);
+    finish();
+    return;
+  }
   if (!text.trim()) {
     if (!photo) return;
     text = "Décris cette image";
@@ -583,6 +691,14 @@ async function send(text) {
   input.placeholder = "Écrivez votre message…";
   bubble("user", (image ? `<img src="${image.url}" alt="Votre photo">` : "") + render(text));
   $("send").textContent = "Stop";
+  // The model was put away to make room (translation on a phone): it comes back from the device.
+  if (!engine && !(image && !seeing)) {
+    const back = seeing ? (chosen === QWEN.smart ? VISION.smart : VISION.fast) : chosen;
+    if (!(await switchEngine(back, "Causette revient…", "Elle recharge son modèle depuis l'appareil."))) {
+      finish();
+      return;
+    }
+  }
   // A photo needs the vision model; it then stays for the rest of the conversation.
   if (image && !seeing) {
     const vision = chosen === QWEN.smart ? VISION.smart : VISION.fast;
@@ -672,6 +788,7 @@ async function send(text) {
 function finish() {
   busy = false;
   controller = null;
+  $("send").disabled = false;
   $("send").textContent = "Envoyer";
   if (!isPhone) input.focus();
 }

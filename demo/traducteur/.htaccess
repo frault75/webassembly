@@ -1,0 +1,5 @@
+# Apache (most shared hosts): the right type for WebAssembly, and the models
+# and language files (.gz) sent as they are: the page inflates them itself.
+AddType application/wasm .wasm
+AddType application/gzip .gz
+RemoveEncoding .gz
