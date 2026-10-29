@@ -883,7 +883,7 @@ function bioline(P, sh, col, w, a = 1, o = {}) {
   for (const c of [A, E]) { c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; }
   E.globalAlpha = a; E.strokeStyle = css(col); E.lineWidth = w; E.stroke(sh.p);
   E.strokeStyle = css(mix(col, WHITE, 0.6)); E.lineWidth = w * 0.35; E.stroke(sh.p);
-  if (o.albedo !== false) { A.globalCompositeOperation = 'source-atop'; A.globalAlpha = (o.aa ?? 0.7) * a; A.strokeStyle = css(mix(col, WHITE, 0.55)); A.lineWidth = w; A.stroke(sh.p); }
+  if (o.albedo !== false) { A.globalCompositeOperation = o.over ? 'source-over' : 'source-atop'; A.globalAlpha = (o.aa ?? 0.7) * a; A.strokeStyle = css(mix(col, WHITE, 0.55)); A.lineWidth = w; A.stroke(sh.p); }
   for (const c of [A, E]) c.restore();
 }
 // glowing dot (photophore, lure): soft emissive falloff with a pale core in the albedo
@@ -1319,7 +1319,17 @@ function sparkle(P, x, y, r, a = 1) {
 
 // painted composite: glossy clear-coat over a smooth gradient
 function paint(P, sh, col, o = {}) {
-  return P.plate(sh, col, { m: o.m || 'ceramic', h: o.h ?? 0.66, bev: o.bev ?? 2.0, edge: o.edge ?? 0.3, gloss: o.gloss ?? 0.24, gs: o.gs ?? 0.5, ga: o.ga ?? 0.32, hi: o.hi ?? 0.42, lo: o.lo ?? 0.28, rw: o.rw ?? 0.4, ao: o.ao, in: o.in, inB: o.inB, tex: o.tex });
+  P.plate(sh, col, { m: o.m || 'ceramic', h: o.h ?? 0.66, bev: o.bev ?? 2.0, edge: o.edge ?? 0.3, gloss: o.gloss ?? 0.24, gs: o.gs ?? 0.5, ga: o.ga ?? 0.32, hi: o.hi ?? 0.42, lo: o.lo ?? 0.28, rw: o.rw ?? 0.4, ao: o.ao, in: o.in, inB: o.inB, tex: o.tex });
+  const b = sh.b, h = b[3] - b[1], A = P.A;
+  if (o.horizon !== 0 && P.spx(sh) > 14) {
+    // lacquer: the bright surface reflected above a soft horizon, the dark depths below it
+    const g = A.createLinearGradient(0, b[1], 0, b[3]), k = o.horizon ?? 1;
+    g.addColorStop(0, `rgba(255,255,255,${0.16 * k})`); g.addColorStop(0.36, `rgba(255,255,255,${0.07 * k})`); g.addColorStop(0.47, 'rgba(255,255,255,0)');
+    g.addColorStop(0.53, `rgba(0,10,20,${0.12 * k})`); g.addColorStop(1, `rgba(0,10,20,${0.22 * k})`);
+    A.save(); A.globalCompositeOperation = 'source-atop'; A.fillStyle = g; A.fill(sh.p, sh.rule); A.restore();
+  }
+  if (o.grime !== 0 && P.spx(sh) > 10) P.tex(sh, 'blotch', shade(col, 0.55), { s: 14, lo: 0.62, hi: 0.95, a: 0.14 * (o.grime ?? 1) });
+  return sh;
 }
 
 // a seated pilot in profile facing right, head centre (x, y), head radius s; lit from below-front by the console
@@ -2272,7 +2282,7 @@ def('meduse_lune', 16, 22, (P) => {
   for (let i = 0; i < 16; i++) { const t = i / 15, x = lerp(-6.8, 6.8, t); rc.M(x * 0.15, -10.0).Q(x * 0.8, -8.4, x, -3.9); }
   A.save(); A.clip(bell.p); A.strokeStyle = 'rgba(240,240,255,0.3)'; A.lineWidth = 0.08; A.stroke(rc.p); A.restore();
   // ring canal along the margin
-  bioline(P, new Shape().M(-7.4, -3.7).C(-5, -2.75, 5, -2.75, 7.4, -3.7), gl, 0.18, 0.5);
+  bioline(P, new Shape().M(-7.4, -3.7).C(-5, -2.75, 5, -2.75, 7.4, -3.7), gl, 0.18, 0.5, { over: true, aa: 0.6 });
 });
 
 // nautilus: tiger-striped coiled shell, leathery hood, eye, a crown of tentacles
@@ -2598,7 +2608,7 @@ def('siphono_tete', 10, 10, (P) => {
   const { E } = P;
   const gl = [120, 230, 255], vi = [180, 120, 255];
   // stem leaving to the left
-  bioline(P, line([[-5, 0], [-1, 0]]), shade(gl, 0.7), 0.3, 0.8);
+  bioline(P, line([[-5, 0], [-1, 0]]), shade(gl, 0.7), 0.3, 0.8, { over: true, aa: 0.45 });
   // nectophores: translucent swimming bells stacked behind the float
   for (const [x, y, r, rot] of [[-2.4, -1.9, 1.7, -0.4], [-2.4, 1.9, 1.7, 0.4], [-0.6, -2.4, 1.9, -0.3], [-0.6, 2.4, 1.9, 0.3], [1.2, -1.8, 1.8, -0.2], [1.2, 1.8, 1.8, 0.2]]) {
     const b = new Shape().M(x + r * 1.1, y).C(x + r * 0.9, y - r * 1.0, x - r * 0.9, y - r * 1.0, x - r * 1.1, y).C(x - r * 0.9, y + r * 1.0, x + r * 0.9, y + r * 1.0, x + r * 1.1, y).Z();
@@ -2611,8 +2621,8 @@ def('siphono_tete', 10, 10, (P) => {
   // the gas float at the front, with a glowing apical spot
   const fl = blob([[4.6, 0], [4.0, -1.2], [2.6, -1.5], [1.8, 0], [2.6, 1.5], [4.0, 1.2]]);
   jelly(P, fl, { c: [220, 160, 220], a0: 0.35, a1: 0.65, rb: 0.3, ra: 0.6, gloss: 0.4, h: 0.75, bev: 0.8, glow: vi, ga: 0.4, gb: 0.4 });
-  dot(P, 4.2, -0.2, 1.1, [255, 150, 255], 1);
-  dot(P, 4.2, -0.2, 0.45, [255, 255, 255], 1);
+  dot(P, 4.2, -0.2, 1.1, [255, 150, 255], 1, { over: true });
+  dot(P, 4.2, -0.2, 0.45, [255, 255, 255], 1, { over: true });
 });
 
 def('siphono_seg', 8, 8, (P) => {
@@ -2625,7 +2635,7 @@ def('siphono_seg', 8, 8, (P) => {
   // a leaf-like bract above, a feeding polyp and its tentacle below
   const br = new Shape().M(1.0, -0.15).C(2.0, -0.9, 1.9, -2.4, 0.6, -3.1).C(-0.2, -3.4, -1.2, -2.8, -1.5, -1.8).C(-1.6, -1.0, -1.3, -0.4, -0.8, -0.15).Z();
   jelly(P, br, { c: [180, 220, 250], a0: 0.12, a1: 0.38, rb: 0.3, ra: 0.6, gloss: 0.35, h: 0.6, bev: 0.7, glow: gl, ga: 0.25, gb: 0.3 });
-  bioline(P, new Shape().M(0, -0.4).Q(0.2, -2.0, -0.4, -3.2), gl, 0.12, 0.6);
+  bioline(P, new Shape().M(0, -0.4).Q(0.2, -2.0, -0.4, -3.2), gl, 0.12, 0.6, { over: true, aa: 0.5 });
   const gz = new Shape().M(-0.6, 0.2).C(-0.2, 1.0, 0.2, 2.0, -0.1, 2.8).C(-0.6, 3.0, -1.2, 2.4, -1.2, 1.6).C(-1.2, 1.0, -1.0, 0.5, -0.6, 0.2).Z();
   jelly(P, gz, { c: or, a0: 0.45, a1: 0.7, rb: 0.2, ra: 0.5, gloss: 0.3, h: 0.6, bev: 0.4 });
   // the tentacle with its luminous lures (tentilla)
@@ -3033,7 +3043,7 @@ def('meduse_geante', 46, 64, (P) => {
     const ed = new Shape();
     for (const sd of [-1, 1]) { ed.M(pts[0][0] + sd * w0 / 2, pts[0][1]); for (let i = 1; i <= 48; i++) { const t = i / 48, [x, y] = sampleLine(pts, t), w = lerp(w0, w0 * 0.42, t) / 2; ed.L(x + sd * (w + Math.sin(i * 1.9 + ph) * 0.5), y); } }
     stroke(P, ed, [246, 180, 216], 0.18, back ? 0.25 : 0.42, { op: 'source-over' });
-    for (let i = 0; i < 12; i++) { const t = 0.08 + i * 0.075, [x, y] = sampleLine(pts, t); const sd = i % 2 ? 1 : -1, w = lerp(w0, w0 * 0.72, t) / 2; dot(P, x + sd * w * lerp(0.2, 0.85, P.rng()), y, 0.7, i % 3 ? vi : cy, back ? 0.35 : 0.6, { albedo: false }); }
+    for (let i = 0; i < 12; i++) { const t = 0.08 + i * 0.075, [x, y] = sampleLine(pts, t); const sd = i % 2 ? 1 : -1, w = lerp(w0, w0 * 0.72, t) / 2; dot(P, x + sd * w * lerp(0.2, 0.85, P.rng()), y, 0.7, i % 3 ? vi : cy, back ? 0.35 : 0.6, { over: true, aa: 0.55 }); }
   };
   curtain(-7.0, 9.0, 1.2, 4.0, 44, 0.4, true);
   curtain(7.4, 9.4, 2.6, 4.4, 45, 0.4, true);
@@ -3051,13 +3061,13 @@ def('meduse_geante', 46, 64, (P) => {
   const rc = new Shape();
   for (let i = 0; i < 18; i++) { const t = (i + 0.5) / 18, x = lerp(-21, 21, t); rc.M(x * 0.12, -30.4).C(x * 0.55, -29.0, x * 0.95, -22.0, x, -14.4); }
   P.save(); P.clip(bell);
-  bioline(P, rc, shade(vi, 0.55), 0.24, 0.45, { aa: 0.25 });
+  bioline(P, rc, shade(vi, 0.55), 0.24, 0.45, { aa: 0.35, over: true });
   P.restore();
   for (let i = 0; i < 26; i++) {
     const a = P.rng(), b = P.rng(), x = lerp(-18, 18, a), y = lerp(-28, -15, b) + Math.abs(x) * 0.25 * (1 - b);
-    dot(P, x, y, lerp(0.4, 0.9, P.rng()), P.rng() < 0.6 ? vi : cy, 0.55, { albedo: false });
+    dot(P, x, y, lerp(0.4, 0.9, P.rng()), P.rng() < 0.6 ? vi : cy, 0.55, { over: true, aa: 0.55 });
   }
-  bioline(P, new Shape().M(-21.6, -13.6).C(-12, -10.4, 12, -10.4, 21.6, -13.6), vi, 0.35, 0.5, { aa: 0.3 });
+  bioline(P, new Shape().M(-21.6, -13.6).C(-12, -10.4, 12, -10.4, 21.6, -13.6), vi, 0.35, 0.5, { aa: 0.45, over: true });
   // the two front curtains
   curtain(-3.4, 11.0, 0.2, 4.8, 45.5, 0.5, false);
   curtain(3.8, 10.4, 3.6, 4.2, 44.6, 0.5, false);
@@ -3551,10 +3561,11 @@ def('perle', 5, 5, (P) => {
 
 // weathered steel plating over a shape: rust blooms, runs, grime, sparse growth
 function rustSteel(P, sh, o = {}) {
+  const k = o.rust ?? 1;
   P.plate(sh, o.c || [74, 66, 60], { m: 'matte', h: o.h ?? 0.6, bev: o.bev ?? 1.6, edge: o.edge ?? 0.3, hi: 0.3, lo: 0.3, ao: o.ao ?? 0.4 });
-  P.tex(sh, 'blotch', C.rustD, { s: o.s ?? 16, lo: 0.4, hi: 0.8, a: 0.55 });
-  P.tex(sh, 'blotch', C.rust, { s: (o.s ?? 16) * 0.7, lo: 0.55, hi: 0.9, a: 0.6 });
-  P.tex(sh, 'streak', C.rustL, { s: (o.s ?? 16) * 0.8, lo: 0.62, hi: 0.95, a: 0.45, sy: 2.5 });
+  P.tex(sh, 'blotch', C.rustD, { s: o.s ?? 16, lo: 0.4, hi: 0.8, a: 0.55 * k });
+  P.tex(sh, 'blotch', C.rust, { s: (o.s ?? 16) * 0.7, lo: 0.55, hi: 0.9, a: 0.6 * k });
+  P.tex(sh, 'streak', C.rustL, { s: (o.s ?? 16) * 0.8, lo: 0.62, hi: 0.95, a: 0.45 * k, sy: 2.5 });
   P.tex(sh, 'streak', [30, 24, 20], { s: (o.s ?? 16) * 0.6, lo: 0.6, hi: 0.95, a: 0.35, sy: 3 });
   P.tex(sh, 'grain', [20, 18, 16], { s: 5, lo: 0.6, hi: 0.95, a: 0.4 });
   P.tex(sh, 'blotch', [90, 110, 70], { s: 10, lo: 0.75, hi: 0.95, a: 0.35 });
@@ -3572,8 +3583,8 @@ function growth(P, pts, s = 1) {
   const rng = P.rng;
   for (const [x, y] of pts) {
     const k = rng();
-    if (k < 0.4) { const sh = oval(x, y - 0.5 * s, 0.9 * s, 0.6 * s); P.plate(sh, k < 0.2 ? [210, 140, 60] : [190, 90, 120], { m: 'matte', h: 0.7, bev: 0.3, ao: 0.4, hi: 0.3, lo: 0.2 }); P.tex(sh, 'cell', [80, 40, 40], { s: 1.2, lo: 0.3, hi: 0.0, a: 0.5 }); }
-    else if (k < 0.7) { const t = new Shape(); for (let i = 0; i < 7; i++) { const a = rad(-160 + i * 23); t.M(x, y).Q(x + Math.cos(a) * 0.6 * s, y + Math.sin(a) * 0.9 * s, x + Math.cos(a) * 1.1 * s, y + Math.sin(a) * 1.0 * s - 0.4 * s); } stroke(P, t, [240, 200, 210], 0.22 * s, 0.85, { op: 'source-over' }); }
+    if (k < 0.4) { const sh = oval(x, y - 0.5 * s, 0.9 * s, 0.6 * s); P.plate(sh, k < 0.2 ? [128, 98, 62] : [112, 70, 82], { m: 'matte', h: 0.7, bev: 0.3, ao: 0.45, hi: 0.2, lo: 0.25 }); P.tex(sh, 'cell', [80, 40, 40], { s: 1.2, lo: 0.3, hi: 0.0, a: 0.5 }); }
+    else if (k < 0.7) { const t = new Shape(); for (let i = 0; i < 7; i++) { const a = rad(-160 + i * 23); t.M(x, y).Q(x + Math.cos(a) * 0.6 * s, y + Math.sin(a) * 0.9 * s, x + Math.cos(a) * 1.1 * s, y + Math.sin(a) * 1.0 * s - 0.4 * s); } stroke(P, t, [214, 150, 170], 0.22 * s, 0.8, { op: 'source-over' }); }
     else barnacles(P, [[x, y, s]], 0.45);
   }
 }
@@ -3583,7 +3594,7 @@ def('epave', 140, 56, (P) => {
   const { A } = P;
   const deckFuzz = [96, 112, 54];
   // the stern half (left), settled slightly nose-down
-  P.save(); P.translate(-36, 0); P.rotate(-0.03);
+  P.save(); P.translate(-36, 1.2); P.rotate(-0.045);
   const sternHouse = new Shape().M(-24, -8).L(-23, -20.6).L(-6, -21.4).L(-4.6, -12.0).L(-2.4, -12.4).L(-2.0, -8).Z();
   rustSteel(P, sternHouse, { c: [104, 106, 96], s: 12 });
   for (let x = -21; x < -6; x += 3.6) { P.recess(rrect(x, -18.8, 2.2, 1.8, 0.3), [12, 16, 18], { h: 0.4 }); rustRun(P, x + 1.1, -17, 4, 1.4, C.rust, 0.45); }
@@ -3592,9 +3603,9 @@ def('epave', 140, 56, (P) => {
   const fun = poly([[-17.6, -21.0, 0.4], [-15.4, -29.6, 0.6], [-10.6, -29.0, 0.6], [-11.4, -21.2, 0.4]]);
   rustSteel(P, fun, { c: [86, 60, 48], s: 10 });
   P.seam(line([[-16.6, -26.4], [-11.0, -26.0]]), { w: 0.4, a: 0.5 });
-  const hullS = new Shape().M(-33.4, -9.0).L(27.8, -8.6).L(28.6, -4.0).L(26.2, -1.2).L(29.0, 2.4).L(26.6, 6.0).L(28.4, 10.0).L(26.0, 14.6).L(27.4, 19.0).L(25.6, 24.0)
+  const hullS = new Shape().M(-33.4, -9.0).L(27.8, -8.6).L(29.4, -6.2).L(27.0, -3.0).L(27.6, -1.4).L(26.0, 1.6).L(29.2, 3.2).L(27.8, 5.0).L(28.6, 8.6).L(25.6, 11.4).L(26.4, 13.2).L(24.8, 16.8).L(27.0, 19.4).L(25.6, 24.0)
     .L(-26.0, 24.6).C(-31.0, 22.0, -33.6, 14.0, -34.2, 6.0).C(-34.6, -1.0, -34.4, -6.0, -33.4, -9.0).Z();
-  rustSteel(P, hullS, { s: 18, bev: 2.4 });
+  rustSteel(P, hullS, { s: 18, bev: 2.4, c: [60, 60, 60], rust: 0.62 });
   // old antifouling paint near the keel
   const af = new Shape().M(-36, 10).C(-10, 12.4, 10, 12.0, 30, 11.4).L(30, 26).L(-36, 26).Z();
   A.save(); A.clip(hullS.p); decal(P, af, [100, 46, 36], 0.32); A.restore();
@@ -3607,10 +3618,15 @@ def('epave', 140, 56, (P) => {
   for (let x = -29; x < 26; x += 2.5) for (const y of [-2.6, 6.4]) if (P.rng() > 0.3) P.rivets([[x, y]], 0.16, [120, 100, 86]);
   for (let x = -28; x < 24; x += 4.6) porthole(P, x, -5.6, 0.7);
   // the torn end: exposed frames, the dark inside, bent plates
-  const torn = new Shape().M(27.8, -8.6).L(28.6, -4.0).L(26.2, -1.2).L(29.0, 2.4).L(26.6, 6.0).L(28.4, 10.0).L(26.0, 14.6).L(27.4, 19.0).L(25.6, 24.0).L(21.6, 24.0).L(23.0, 18.0).L(21.4, 12.0).L(23.4, 6.0).L(21.6, 0.0).L(23.6, -6.0).L(22.6, -8.6).Z();
+  const torn = new Shape().M(27.8, -8.6).L(29.4, -6.2).L(27.0, -3.0).L(27.6, -1.4).L(26.0, 1.6).L(29.2, 3.2).L(27.8, 5.0).L(28.6, 8.6).L(25.6, 11.4).L(26.4, 13.2).L(24.8, 16.8).L(27.0, 19.4).L(25.6, 24.0).L(22.0, 24.0).L(23.4, 19.6).L(21.6, 15.0).L(22.4, 10.6).L(21.0, 7.0).L(23.6, 3.4).L(22.0, -1.0).L(23.0, -5.4).L(22.6, -8.6).Z();
   P.recess(torn, [16, 12, 10], { h: 0.3, lo: 0.8 });
   for (const y of [-3.0, 3.6, 10.4, 17.0]) pipe(P, line([[22.0, y], [27.6, y + 0.6]]), 0.7, [90, 60, 44], { h: 0.6 });
   for (const x of [23.0, 25.6]) pipe(P, line([[x, -8], [x - 0.6, 23]]), 0.8, [86, 58, 42], { h: 0.6 });
+  for (const [y0, y1, dx] of [[-8.4, -3.2, 3.2], [4.0, 9.4, 2.6], [15.6, 20.8, 3.6]]) {
+    const fl = new Shape().M(26.6, y0).C(28.6, y0 - 0.4, 29.6 + dx * 0.4, (y0 + y1) / 2 - 1, 27.4 + dx, (y0 + y1) / 2 + 0.6).C(28.4, y1 - 0.6, 27.6, y1, 26.2, y1).Z();
+    rustSteel(P, fl, { c: [64, 60, 58], s: 6, bev: 0.4, rust: 0.8 });
+  }
+  stroke(P, torn, [200, 150, 110], 0.22, 0.45, { op: 'source-over' });
   // deck edge with a rail and its growth
   pipe(P, line([[-33.4, -9.4], [27.6, -9.0]]), 0.9, [92, 80, 70], { h: 0.7 });
   const rail = new Shape();
@@ -3620,14 +3636,14 @@ def('epave', 140, 56, (P) => {
   fuzz(P, [[-33, -9.6], [27, -9.2]], 1.2, 70, deckFuzz, { w: 0.3 });
   fuzz(P, [[-23, -20.8], [-6, -21.6]], 1.0, 24, deckFuzz, { w: 0.28 });
   P.tex(hullS, 'blotch', [70, 92, 46], { s: 14, lo: 0.62, hi: 0.9, a: 0.55 });
-  growth(P, [[-28, 2], [-20, 15], [-12, 4], [-2, 20], [8, 9], [16, 16], [-30, 20], [12, -2], [20, 3], [-24, 8], [0, 12]], 1.2);
-  barnacles(P, [[-26, 16], [-24.6, 17.2, 0.7], [-8, 18.2], [-6.6, 19.4, 0.8], [6, 17], [14, 20, 0.9], [4.4, 18.4, 0.7]], 0.7);
+  growth(P, [[-28, 2], [-12, 4], [-2, 20], [8, 9], [16, 16], [20, 3]], 1.2);
+  barnacles(P, [[-26, 16], [-24.6, 17.2, 0.7], [-8, 18.2], [6, 17], [4.4, 18.4, 0.7]], 0.7, { c: [160, 156, 142] });
   P.restore();
   // the bow half (right), tilted up as it settled
-  P.save(); P.translate(36, -1.0); P.rotate(-0.08);
-  const hullB = new Shape().M(-27.2, -6.2).L(-25.0, -2.4).L(-27.6, 1.0).L(-25.4, 5.6).L(-27.8, 10.0).L(-25.6, 14.2).L(-27.0, 19.4).L(-24.4, 24.0)
+  P.save(); P.translate(36, -0.4); P.rotate(-0.1);
+  const hullB = new Shape().M(-27.2, -6.2).L(-25.8, -4.6).L(-28.4, -1.6).L(-26.6, 0.4).L(-27.2, 3.8).L(-24.6, 6.2).L(-27.6, 9.4).L(-26.2, 12.6).L(-28.2, 15.4).L(-25.4, 19.0).L(-26.0, 21.4).L(-24.4, 24.0)
     .L(14.0, 24.0).C(24.0, 22.0, 30.4, 12.0, 32.6, -4.0).C(33.2, -9.0, 33.4, -12.6, 33.0, -15.0).C(24, -11.6, 8, -9.6, -27.2, -8.4).Z();
-  rustSteel(P, hullB, { s: 18, bev: 2.4 });
+  rustSteel(P, hullB, { s: 18, bev: 2.4, c: [60, 60, 60], rust: 0.62 });
   const af2 = new Shape().M(-30, 11.8).C(0, 12.0, 20, 10.0, 34, 2.0).L(34, 26).L(-30, 26).Z();
   A.save(); A.clip(hullB.p); decal(P, af2, [100, 46, 36], 0.32); A.restore();
   const st2 = new Shape();
@@ -3635,9 +3651,14 @@ def('epave', 140, 56, (P) => {
   for (let x = -18; x < 30; x += 11.0) st2.M(x, -9.6 - Math.max(0, x) * 0.12).L(x - 0.2 - Math.max(0, x - 14) * 0.2, 24.4);
   P.seam(st2, { w: 0.3, a: 0.3, hi: 0.1, clip: hullB });
   for (let x = -22; x < 26; x += 4.6) porthole(P, x, -5.0 - Math.max(0, x) * 0.08, 0.7);
-  const torn2 = new Shape().M(-27.2, -8.4).L(-27.2, -6.2).L(-25.0, -2.4).L(-27.6, 1.0).L(-25.4, 5.6).L(-27.8, 10.0).L(-25.6, 14.2).L(-27.0, 19.4).L(-24.4, 24.0).L(-20.6, 24.0).L(-22.0, 18.0).L(-20.4, 12.0).L(-22.4, 6.0).L(-20.6, 0.0).L(-22.4, -8.4).Z();
+  const torn2 = new Shape().M(-27.2, -8.4).L(-27.2, -6.2).L(-25.8, -4.6).L(-28.4, -1.6).L(-26.6, 0.4).L(-27.2, 3.8).L(-24.6, 6.2).L(-27.6, 9.4).L(-26.2, 12.6).L(-28.2, 15.4).L(-25.4, 19.0).L(-26.0, 21.4).L(-24.4, 24.0).L(-20.8, 24.0).L(-22.6, 19.4).L(-21.0, 15.8).L(-22.8, 11.0).L(-20.6, 6.4).L(-22.2, 2.0).L(-20.8, -2.6).L(-22.4, -8.4).Z();
   P.recess(torn2, [16, 12, 10], { h: 0.3, lo: 0.8 });
   for (const y of [-3.0, 3.6, 10.4, 17.0]) pipe(P, line([[-26.6, y + 0.4], [-21.4, y]]), 0.7, [90, 60, 44], { h: 0.6 });
+  for (const [y0, y1, dx] of [[-7.6, -2.0, 3.0], [7.0, 12.4, 3.4], [17.6, 22.6, 2.4]]) {
+    const fl = new Shape().M(-25.6, y0).C(-27.8, y0 - 0.4, -28.8 - dx * 0.4, (y0 + y1) / 2 - 1, -26.6 - dx, (y0 + y1) / 2 + 0.6).C(-27.6, y1 - 0.6, -26.8, y1, -25.2, y1).Z();
+    rustSteel(P, fl, { c: [64, 60, 58], s: 6, bev: 0.4, rust: 0.8 });
+  }
+  stroke(P, torn2, [200, 150, 110], 0.22, 0.45, { op: 'source-over' });
   // forecastle and a broken mast stump, the anchor hawse
   const fc = poly([[14, -10.4, 0.4], [14.8, -14.6, 0.4], [30.6, -17.0, 0.4], [33.0, -15.0, 0.4]]);
   rustSteel(P, fc, { c: [88, 84, 76], s: 10 });
@@ -3649,15 +3670,17 @@ def('epave', 140, 56, (P) => {
   pipe(P, path([[-27, -8.8], [0, -9.7], [20, -11.4], [32.8, -15.3]]), 0.9, [92, 80, 70], { h: 0.7 });
   fuzz(P, [[-26, -9.0], [0, -9.9], [20, -11.6], [32, -15.4]], 1.2, 60, deckFuzz, { w: 0.3 });
   P.tex(hullB, 'blotch', [70, 92, 46], { s: 14, lo: 0.62, hi: 0.9, a: 0.55 });
-  growth(P, [[-18, 3], [-10, 16], [0, 6], [10, 18], [18, 4], [24, 12], [-4, -3], [6, 0], [-14, 10], [14, 8]], 1.2);
-  barnacles(P, [[-14, 18], [-12.6, 19.2, 0.7], [4, 19], [16, 17], [17.4, 18.2, 0.7], [24, 8]], 0.7);
+  growth(P, [[-18, 3], [0, 6], [10, 18], [24, 12], [-14, 10]], 1.2);
+  barnacles(P, [[-14, 18], [-12.6, 19.2, 0.7], [16, 17], [24, 8]], 0.7, { c: [160, 156, 142] });
   P.restore();
   // debris in the gap and the silt that half buries it all
   for (const [x, y, w, h, a] of [[-6, 19, 9, 1.6, 0.4], [1, 21, 7, 1.4, -0.5], [-2, 16.4, 6, 1.2, 1.1]]) P.at(x, y, a, () => rustSteel(P, rrect(-w / 2, -h / 2, w, h, 0.3), { s: 6, bev: 0.4 }));
-  const silt = new Shape().M(-70, 28).C(-66, 22.4, -54, 22.8, -40, 23.6).C(-20, 24.4, -12, 21.6, 0, 22.6).C(12, 23.6, 24, 22.2, 40, 23.4).C(54, 24.4, 66, 22.6, 70, 28).Z();
-  P.plate(silt, C.silt, { m: 'matte', h: 0.4, bev: 2.0, edge: 0.2, hi: 0.25, lo: 0.1, ao: 0.5 });
-  P.tex(silt, 'grain', C.siltD, { s: 4, lo: 0.55, hi: 0.95, a: 0.5 });
-  P.tex(silt, 'blotch', [190, 178, 150], { s: 12, lo: 0.6, hi: 0.95, a: 0.4 });
+  const silt = new Shape().M(-70, 28).C(-68, 24.6, -62, 23.0, -56, 23.6).C(-48, 24.4, -44, 21.8, -36, 22.8).C(-26, 24.0, -16, 21.0, -6, 22.4).C(2, 23.6, 6, 21.6, 14, 22.6).C(24, 23.8, 30, 21.4, 40, 22.8).C(50, 24.0, 58, 22.6, 64, 24.0).C(67, 24.8, 69, 26.0, 70, 28).Z();
+  airbrush(P, new Shape().rect(-70, 20.4, 140, 3.6), [10, 8, 6], 0.45, 2.0);
+  P.plate(silt, [132, 120, 98], { m: 'matte', h: 0.4, bev: 2.0, edge: 0.2, hi: 0.2, lo: 0.1, ao: 0.5 });
+  P.tex(silt, 'grain', C.siltD, { s: 4, lo: 0.5, hi: 0.95, a: 0.55 });
+  P.tex(silt, 'blotch', [86, 78, 62], { s: 14, lo: 0.45, hi: 0.85, a: 0.5 });
+  P.tex(silt, 'blotch', [176, 164, 136], { s: 9, lo: 0.7, hi: 0.95, a: 0.35 });
 });
 
 // a broken steel mast with a crosstree and hanging cables (base at the bottom)

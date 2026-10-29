@@ -321,7 +321,7 @@ impl Game {
         g.sub.x = W / 2.0 + if attract { -40.0 } else { 0.0 };
         g.sub.y = if attract { 70.0 } else { 26.0 };
         g.cam_x = g.sub.x;
-        g.cam_y = if attract { 300.0 } else { g.sub.y + 120.0 };
+        g.cam_y = if attract { 210.0 } else { g.sub.y + 120.0 };
         g.terrain.ensure(g.cam_y, 4);
         g.make_props();
         for _ in 0..PLANKTON {
@@ -713,7 +713,7 @@ impl Game {
 
     fn camera(&mut self, dt: f32) {
         let s = &self.sub;
-        let (tx, ty) = if self.attract { (W / 2.0, 300.0) } else { (s.x + s.vx * 0.45, s.y + s.vy * 0.5 + 20.0) };
+        let (tx, ty) = if self.attract { (W / 2.0, 210.0) } else { (s.x + s.vx * 0.45, s.y + s.vy * 0.5 + 20.0) };
         let k = (if self.state == 0 || self.attract { 3.0 } else { 1.5 } * dt).min(1.0);
         self.cam_x += (tx - self.cam_x) * k;
         self.cam_y += (ty - self.cam_y) * k;

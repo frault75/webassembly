@@ -275,7 +275,7 @@ pub fn update(g: &mut Game, dt: f32) {
     s.lamp_angle += angle_diff(s.lamp_angle, want) * (6.0 * dt).min(1.0);
     s.prop_spin += dt * (4.0 + 30.0 * s.motor);
     // Battery.
-    let drain = 0.45 + 0.9 * s.motor + if s.lamp_on { 0.4 * s.lamp_power } else { 0.0 } + if s.boost > 0.0 { 3.0 } else { 0.0 };
+    let drain = 0.45 + 0.7 * s.motor + if s.lamp_on { 0.4 * s.lamp_power } else { 0.0 } + if s.boost > 0.0 { 3.0 } else { 0.0 };
     s.energy -= drain * dt;
     // Depth and pressure.
     let m = s.y.max(0.0) / UNITS_PER_M;

@@ -425,7 +425,7 @@ impl Engine {
                     }
                     return;
                 }
-                inh = Some(Inherit { tonic: c.tonic, bpm: c.bpm });
+                inh = Some(Inherit { tonic: c.tonic, bpm: c.bpm, motif: c.mseed });
                 from = c.scene;
             }
         }

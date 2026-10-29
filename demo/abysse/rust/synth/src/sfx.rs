@@ -201,7 +201,7 @@ pub static DEFS: [Def; 35] = [
         L { mus: 1, t0: 0.05, g: G_FM, a: 0.001, r: 0.12, f0: 19.0, f1: 19.0, fm: 2.0, i0: 0.8, i1: 0.0, v: 0.025, rev: 0.3, ..D },
         L { g: G_BUB, a: 0.002, h: 0.05, r: 0.2, f0: 900.0, f1: 1300.0, ft: 0.25, fm: 40.0, i1: 10.0, i0: 0.5, pw: 0.02, vd: 0.6, v: 0.05, rev: 0.2, ..D },
     ]},
-    Def { name: "cristal", max: 3, duck: 0.05, rp: 0.0, g: 1.0, wet: 0.5, ls: &[
+    Def { name: "cristal", max: 3, duck: 0.05, rp: 0.0, g: 1.4, wet: 0.5, ls: &[
         L { mus: 1, g: G_RING, pw: 1.0, a: 0.001, r: 2.2, rc: 3.0, f0: 12.0, f1: 12.0, i0: 1.6, flt: FL_LP, c0: 9000.0, c1: 9000.0, v: 0.09, rev: 0.55, echo: 1, edt: 0.32, eg: 0.3, ec: 0.6, ..D },
         L { mus: 1, t0: 0.03, g: G_RING, pw: 1.0, a: 0.001, r: 1.8, rc: 3.0, f0: 19.0, f1: 19.0, i0: 2.2, v: 0.045, pan: 0.3, rev: 0.6, ..D },
         L { g: G_NOI, a: 0.0005, r: 0.03, flt: FL_HP, c0: 6000.0, c1: 8000.0, ct: 0.03, v: 0.04, w: 0.5, rev: 0.2, ..D },
@@ -252,11 +252,11 @@ pub static DEFS: [Def; 35] = [
         L { g: G_RING, pw: 2.0, a: 0.001, r: 2.8, rc: 2.5, f0: 190.0, f1: 170.0, ft: 2.5, i0: 0.8, v: 0.14, rev: 0.55, ..D },
         L { g: G_CRK, a: 0.002, r: 1.2, f0: 220.0, flt: FL_BP, c0: 2400.0, c1: 800.0, ct: 1.0, v: 0.22, w: 1.0, rev: 0.35, ..D },
         // the sea rushes in
-        L { t0: 0.1, g: G_NOI, a: 0.6, h: 1.0, r: 2.2, rc: 2.0, flt: FL_LP, c0: 350.0, c1: 2400.0, ct: 1.0, q: 0.9, v: 0.42, w: 1.0, am: 6.0, rev: 0.4, ..D },
+        L { t0: 0.1, g: G_NOI, a: 0.6, h: 1.0, r: 2.2, rc: 2.0, flt: FL_LP, c0: 350.0, c1: 2400.0, ct: 1.0, q: 0.9, v: 0.38, w: 1.0, rev: 0.4, ..D },
         L { t0: 0.15, g: G_BUB, a: 0.2, h: 1.2, r: 2.2, f0: 380.0, f1: 700.0, ft: 3.0, fm: 90.0, i1: 15.0, i0: 1.0, pw: 0.04, vd: 0.6, v: 0.14, rev: 0.4, ..D },
         L { g: G_SIN, a: 0.5, h: 1.0, r: 2.5, f0: 36.0, f1: 30.0, ft: 3.0, v: 0.25, rev: 0.0, ..D },
     ]},
-    Def { name: "fusee", max: 2, duck: 0.05, rp: 0.04, g: 1.0, wet: 1.0, ls: &[
+    Def { name: "fusee", max: 2, duck: 0.05, rp: 0.04, g: 1.4, wet: 1.0, ls: &[
         L { g: G_SIN, a: 0.001, r: 0.12, f0: 190.0, f1: 80.0, ft: 0.08, v: 0.3, rev: 0.1, ..D },
         L { g: G_NOI, a: 0.001, r: 0.06, flt: FL_BP, c0: 1200.0, c1: 800.0, ct: 0.05, q: 1.5, v: 0.2, rev: 0.1, ..D },
         // whoosh away
@@ -268,13 +268,13 @@ pub static DEFS: [Def; 35] = [
     ]},
     Def { name: "harpon", max: 3, duck: 0.05, rp: 0.05, g: 1.0, wet: 1.0, ls: &[
         L { g: G_NOI, a: 0.001, r: 0.14, rc: 3.0, flt: FL_HP, c0: 1400.0, c1: 2500.0, ct: 0.1, v: 0.26, w: 0.5, rev: 0.12, ..D },
-        L { g: G_SIN, a: 0.001, r: 0.14, f0: 170.0, f1: 70.0, ft: 0.06, v: 0.42, rev: 0.08, ..D },
+        L { g: G_SIN, a: 0.001, r: 0.14, f0: 170.0, f1: 70.0, ft: 0.06, v: 0.32, rev: 0.08, ..D },
         L { g: G_SQR, pw: 0.3, a: 0.0005, r: 0.025, f0: 1100.0, f1: 500.0, ft: 0.02, flt: FL_LP, c0: 3000.0, c1: 3000.0, v: 0.06, rev: 0.05, ..D },
         // the cable whizzing out
         L { t0: 0.02, g: G_SAW, a: 0.005, r: 0.35, f0: 620.0, f1: 330.0, ft: 0.35, flt: FL_BP, c0: 1300.0, c1: 800.0, ct: 0.35, q: 3.0, v: 0.04, vr: 35.0, vd: 0.3, ps: 0.4, rev: 0.25, ..D },
         L { t0: 0.03, g: G_BUB, a: 0.002, h: 0.1, r: 0.4, f0: 800.0, f1: 1200.0, ft: 0.5, fm: 60.0, i1: 5.0, i0: 0.5, pw: 0.02, vd: 0.6, v: 0.05, rev: 0.2, ..D },
     ]},
-    Def { name: "choc", max: 2, duck: 0.25, rp: 0.03, g: 1.0, wet: 1.0, ls: &[
+    Def { name: "choc", max: 2, duck: 0.25, rp: 0.03, g: 0.85, wet: 1.0, ls: &[
         L { g: G_FM, a: 0.002, r: 1.1, rc: 2.0, f0: 190.0, f1: 150.0, ft: 1.0, fm: 1.5, i0: 6.0, i1: 0.3, vr: 7.0, vd: 0.3, flt: FL_LP, c0: 4000.0, c1: 800.0, ct: 0.8, v: 0.14, rev: 0.45, ..D },
         L { g: G_SIN, a: 0.002, r: 0.8, f0: 85.0, f1: 38.0, ft: 0.4, v: 0.4, rev: 0.1, ..D },
         // the bloom: a wave of noise that opens, then closes
@@ -293,7 +293,7 @@ pub static DEFS: [Def; 35] = [
         L { g: G_SAW, a: 0.01, h: 0.08, r: 0.25, f0: 70.0, f1: 55.0, ft: 0.3, vr: 22.0, vd: 0.8, flt: FL_LP, c0: 600.0, c1: 300.0, ct: 0.3, v: 0.12, rev: 0.2, ..D },
         L { t0: 0.03, g: G_BUB, a: 0.003, h: 0.15, r: 0.6, f0: 450.0, f1: 700.0, ft: 0.7, fm: 70.0, i1: 8.0, i0: 0.9, pw: 0.03, vd: 0.6, v: 0.08, rev: 0.3, ..D },
     ]},
-    Def { name: "electrique", max: 2, duck: 0.15, rp: 0.05, g: 1.0, wet: 0.9, ls: &[
+    Def { name: "electrique", max: 2, duck: 0.15, rp: 0.05, g: 1.8, wet: 0.9, ls: &[
         L { g: G_CRK, a: 0.001, r: 0.5, f0: 700.0, flt: FL_HP, c0: 2200.0, c1: 3500.0, ct: 0.4, v: 0.15, w: 0.9, rev: 0.25, ..D },
         L { g: G_SQR, pw: 0.5, a: 0.002, h: 0.1, r: 0.25, f0: 120.0, f1: 110.0, ft: 0.3, gl: 40.0, cr: 3.0, flt: FL_LP, c0: 2500.0, c1: 1200.0, ct: 0.35, v: 0.05, rev: 0.15, ..D },
         L { g: G_FM, a: 0.001, r: 0.16, f0: 2600.0, f1: 1300.0, ft: 0.15, fm: 1.41, i0: 3.0, i1: 0.5, v: 0.04, rev: 0.2, ..D },
@@ -319,13 +319,13 @@ pub static DEFS: [Def; 35] = [
         L { mus: 2, g: G_SAW, a: 0.4, h: 0.4, r: 0.8, f0: -29.0, f1: -21.0, ft: 1.3, flt: FL_BP, c0: 700.0, c1: 900.0, ct: 1.3, q: 5.0, v: 0.03, rev: 0.7, ..D },
         L { mus: 2, t0: 2.6, g: G_SAW, a: 0.4, h: 0.5, r: 1.3, f0: -36.0, f1: -31.0, ft: 0.7, flt: FL_BP, c0: 500.0, c1: 600.0, ct: 1.0, q: 5.0, v: 0.035, rev: 0.7, ..D },
     ]},
-    Def { name: "bulles", max: 3, duck: 0.0, rp: 0.08, g: 1.0, wet: 1.0, ls: &[
+    Def { name: "bulles", max: 3, duck: 0.0, rp: 0.08, g: 1.25, wet: 1.0, ls: &[
         L { g: G_BUB, a: 0.005, h: 0.25, r: 1.0, f0: 600.0, f1: 1100.0, ft: 1.2, fm: 70.0, i1: 8.0, i0: 0.8, pw: 0.03, vd: 0.7, v: 0.16, rev: 0.35, ..D },
         L { t0: 0.05, g: G_BUB, a: 0.005, h: 0.2, r: 0.9, f0: 1300.0, f1: 1900.0, ft: 1.0, fm: 50.0, i1: 5.0, i0: 0.5, pw: 0.015, vd: 0.8, v: 0.07, rev: 0.3, ..D },
         L { g: G_NOI, a: 0.01, h: 0.15, r: 0.6, flt: FL_LP, c0: 1400.0, c1: 600.0, ct: 0.8, v: 0.03, w: 1.0, am: 14.0, rev: 0.3, ..D },
     ]},
     Def { name: "vent_chaud", max: 2, duck: 0.0, rp: 0.06, g: 1.0, wet: 1.0, ls: &[
-        L { g: G_NOI, a: 0.35, h: 1.2, r: 1.0, flt: FL_BP, c0: 2400.0, c1: 2000.0, ct: 2.5, q: 0.7, am: 7.0, v: 0.14, w: 1.0, rev: 0.35, ..D },
+        L { g: G_NOI, a: 0.35, h: 1.2, r: 1.0, flt: FL_BP, c0: 2400.0, c1: 2000.0, ct: 2.5, q: 0.7, v: 0.12, w: 1.0, pl: 0.4, rev: 0.35, ..D },
         L { g: G_NOI, a: 0.25, h: 1.3, r: 1.1, flt: FL_LP, c0: 260.0, c1: 220.0, ct: 2.5, v: 0.35, w: 1.0, am: 3.0, rev: 0.3, ..D },
         L { g: G_BUB, a: 0.2, h: 1.3, r: 1.0, f0: 900.0, f1: 1000.0, ft: 2.5, fm: 120.0, i1: 100.0, i0: 0.9, pw: 0.012, vd: 0.5, v: 0.06, rev: 0.3, ..D },
         L { g: G_CRK, a: 0.2, h: 1.2, r: 1.0, f0: 25.0, flt: FL_LP, c0: 700.0, c1: 600.0, ct: 2.5, v: 0.1, w: 1.0, rev: 0.3, ..D },

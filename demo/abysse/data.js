@@ -48,27 +48,27 @@ export const SUBS = [
   {
     name: "Luciole", role: "Mini-sous-marin", sprite: "sub_luciole", color: "#ffd25a", price: 0, tier: 120,
     text: "Petit, sûr, increvable. Le premier sous-marin de tout plongeur.",
-    special: "", base: { speed: 115, accel: 230, hull: 100, rating: 300, battery: 240, lampRange: 240, lampHalf: 0.4, lampPower: 1.0, cargo: 10, sonar: 380, flares: 3, special: 0, radius: 12, noise: 1.0, scan: 1.0, w: 40, h: 26 },
+    special: "", base: { speed: 115, accel: 230, hull: 100, rating: 300, battery: 360, lampRange: 240, lampHalf: 0.4, lampPower: 1.0, cargo: 10, sonar: 380, flares: 3, special: 0, radius: 12, noise: 1.0, scan: 1.0, w: 40, h: 26 },
   },
   {
     name: "Marlin", role: "Éclaireur", sprite: "sub_marlin", color: "#ff7a45", price: 2500, tier: 300,
     text: "Le plus rapide de la flotte. Sa poussée d'urgence distance n'importe quel prédateur.",
-    special: "Poussée", base: { speed: 165, accel: 330, hull: 90, rating: 600, battery: 280, lampRange: 260, lampHalf: 0.36, lampPower: 1.0, cargo: 9, sonar: 420, flares: 3, special: 1, radius: 10, noise: 1.2, scan: 1.0, w: 50, h: 18 },
+    special: "Poussée", base: { speed: 165, accel: 330, hull: 90, rating: 600, battery: 420, lampRange: 260, lampHalf: 0.36, lampPower: 1.0, cargo: 9, sonar: 420, flares: 3, special: 1, radius: 10, noise: 1.2, scan: 1.0, w: 50, h: 18 },
   },
   {
     name: "Foreuse", role: "Mineur", sprite: "sub_foreuse", color: "#ff9a2a", price: 7000, tier: 650,
     text: "Blindée, lente, insatiable. Sa foreuse ouvre des passages et arrache le minerai à la roche.",
-    special: "Foreuse", base: { speed: 105, accel: 200, hull: 200, rating: 1000, battery: 360, lampRange: 250, lampHalf: 0.42, lampPower: 1.1, cargo: 18, sonar: 380, flares: 4, special: 2, radius: 14, noise: 1.4, scan: 0.9, w: 54, h: 28 },
+    special: "Foreuse", base: { speed: 105, accel: 200, hull: 200, rating: 1000, battery: 520, lampRange: 250, lampHalf: 0.42, lampPower: 1.1, cargo: 18, sonar: 380, flares: 4, special: 2, radius: 14, noise: 1.4, scan: 0.9, w: 54, h: 28 },
   },
   {
     name: "Sonde", role: "Laboratoire", sprite: "sub_sonde", color: "#5fe8e0", price: 15000, tier: 1200,
     text: "Silencieuse, sonar géant, scanner deux fois plus rapide. Son impulsion électrique paralyse ce qui s'approche.",
-    special: "Impulsion", base: { speed: 130, accel: 260, hull: 140, rating: 1600, battery: 420, lampRange: 320, lampHalf: 0.5, lampPower: 1.3, cargo: 14, sonar: 700, flares: 5, special: 3, radius: 13, noise: 0.6, scan: 1.8, w: 48, h: 28 },
+    special: "Impulsion", base: { speed: 130, accel: 260, hull: 140, rating: 1600, battery: 620, lampRange: 320, lampHalf: 0.5, lampPower: 1.3, cargo: 14, sonar: 700, flares: 5, special: 3, radius: 13, noise: 0.6, scan: 1.8, w: 48, h: 28 },
   },
   {
     name: "Abysse", role: "Bathyscaphe", sprite: "sub_abysse", color: "#7fb0ff", price: 35000, tier: 2400,
     text: "Une sphère d'acier capable de toucher le fond de la Fosse. Le seul à pouvoir y rester.",
-    special: "Impulsion", base: { speed: 150, accel: 300, hull: 280, rating: 2600, battery: 600, lampRange: 360, lampHalf: 0.5, lampPower: 1.6, cargo: 24, sonar: 650, flares: 6, special: 3, radius: 15, noise: 0.8, scan: 1.5, w: 58, h: 34 },
+    special: "Impulsion", base: { speed: 150, accel: 300, hull: 280, rating: 2600, battery: 900, lampRange: 360, lampHalf: 0.5, lampPower: 1.6, cargo: 24, sonar: 650, flares: 6, special: 3, radius: 15, noise: 0.8, scan: 1.5, w: 58, h: 34 },
   },
 ];
 

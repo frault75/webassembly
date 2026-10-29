@@ -578,7 +578,7 @@ function renderHangar() {
   const rows = [
     ["Profondeur", s.rating / 4600, `${fmt(s.rating)} m`],
     ["Coque", s.hull / 330, fmt(s.hull)],
-    ["Autonomie", s.battery / 900, `${Math.round(s.battery / 60)} min`],
+    ["Autonomie", s.battery / 1600, `${Math.round(s.battery / 84)} min`],
     ["Vitesse", s.speed / 190, fmt(s.speed)],
     ["Lampe", s.lampRange / 520, `${Math.round(s.lampRange / 8)} m`],
     ["Soute", s.cargo / 38, fmt(s.cargo)],

@@ -212,6 +212,10 @@ Causette rassemble aussi les autres démos d'IA, avec le bouton + :
 - **Le rendu** (WebGL2) : la roche est sculptée à partir du champ de distance (relief, strates, fissures, veines minérales qui luisent dans les grands fonds), éclairée par la lampe avec des ombres douces, par le soleil près de la surface (rayons coupés par la roche, caustiques) et par la vie des abysses. Le faisceau traverse une eau où la neige marine scintille, la couleur de l'eau et des créatures change avec la profondeur, puis halo lumineux, vignette et effets de pression.
 - **Les graphismes** ne sont pas des images : `atlas.js` dessine chaque sous-marin, créature, décor et icône au chargement, en trois couches (couleur, lumière émise, relief).
 - **La musique** est composée en direct par un synthétiseur en Rust/WebAssembly dans un AudioWorklet ; elle s'assombrit avec la profondeur et se tend quand un prédateur chasse.
+- **Ce qui a été testé** :
+  - des tests automatiques vérifient que la grotte est ouverte de la surface au fond pour chaque graine, que la même graine donne la même plongée, qu'un Luciole est écrasé sous sa profondeur maximale, qu'on remonte avec son butin, que l'Abysse atteint la Fosse en croisant toutes les zones et que la foreuse ouvre un passage ;
+  - dans Chromium en mode iPhone et sur grand écran : le pilotage au doigt et à la souris, les écrans (navire, hangar, atelier, encyclopédie, contrats, pause, bilan), les cinq zones, et le son qui démarre ;
+  - pas encore sur un vrai iPhone.
 
 ## Pourquoi un langage « pour agents IA » ?
 

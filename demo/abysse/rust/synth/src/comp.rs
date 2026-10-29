@@ -92,6 +92,8 @@ pub struct Style {
 pub struct Inherit {
     pub tonic: i32,
     pub bpm: f32,
+    /// The seed of the motif: the ascent and the leviathan sing the dive's tune.
+    pub motif: u32,
 }
 
 pub struct Comp {
@@ -101,6 +103,8 @@ pub struct Comp {
     pub zone: u8,
     pub zone_req: u8,
     pub seed: u32,
+    /// Seed of the motif (the dive's, when this scene continues a dive).
+    pub mseed: u32,
     pub gain: f32,
     pub gtarget: f32,
     pub gstep: f32,
@@ -216,7 +220,11 @@ impl Comp {
         self.style = Style { gain: 1.0, fx: ZFX[0] };
         self.rng = Rng::new(seed.wrapping_mul(0x9e37_79b1) ^ ((scene as u32) << 20) ^ ((self.zone as u32) << 12) ^ age);
         // the motif belongs to the seed: the same run hears the same tune at every depth
-        self.mrng = Rng::new(seed ^ 0x6d2b_79f5);
+        self.mseed = match inh {
+            Some(i) if matches!(scene, SC_LEVIATHAN | SC_REMONTEE | SC_NAUFRAGE) => i.motif,
+            _ => seed,
+        };
+        self.mrng = Rng::new(self.mseed ^ 0x6d2b_79f5);
         self.motif();
         let mut rng = Rng::new(seed.wrapping_mul(0x85eb_ca6b) ^ ((scene as u32) << 24));
         match scene {
@@ -349,7 +357,7 @@ impl Comp {
     }
 
     fn write_melodies(&mut self) {
-        let mut r = Rng::new(self.seed ^ 0x51ed_270b ^ self.cycle.wrapping_mul(0x632b_e5ab));
+        let mut r = Rng::new(self.mseed ^ 0x51ed_270b ^ self.cycle.wrapping_mul(0x632b_e5ab));
         let ra = RH_SLOW[self.rh[0] as usize % 5];
         let rb = RH_SLOW[self.rh[1] as usize % 5];
         let (ca, cb) = (self.con[0], self.con[1]);
@@ -1048,7 +1056,7 @@ impl Comp {
         let ch = self.chord;
         self.pad(pool, owner, 5, T_PAD, P_WARM, 60, 0.75, 1.0, ch, false);
         if !self.tex_on[5] {
-            pool.drum(owner, T_TEX, 1, K_WAVES, 0.09, 0.0, &[900.0, 7.0, 0.35, 0.0, 0.0, 0.0]);
+            pool.drum(owner, T_TEX, 1, K_WAVES, 0.14, 0.0, &[900.0, 7.0, 0.35, 0.0, 0.0, 0.0]);
             self.tex_on[5] = true;
         }
         if self.ev[2] <= 0 {
@@ -1056,7 +1064,7 @@ impl Comp {
             let f = 1500.0 + 600.0 * self.rng.f();
             let n = 2.0 + self.rng.int(3) as f32;
             let pan = self.rng.bi() * 0.8;
-            let i = pool.drum(owner, T_EVENT, 2, K_CHIRP, 0.035, pan, &[f, n, 0.32, 0.24, 0.0, 0.0]);
+            let i = pool.drum(owner, T_EVENT, 2, K_CHIRP, 0.05, pan, &[f, n, 0.32, 0.24, 0.0, 0.0]);
             pool.v[i].rev = 0.55;
             self.ev[2] = 4 + self.rng.int(6) as i32;
         }

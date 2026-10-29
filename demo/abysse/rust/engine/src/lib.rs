@@ -175,6 +175,28 @@ pub extern "C" fn emergency() {
     }
 }
 
+// For the tests and the bots: the nearest thing that can be picked up (x, y), or (-1, -1).
+static mut NEAREST: [f32; 2] = [-1.0, -1.0];
+#[no_mangle]
+pub extern "C" fn nearest_pickup(range: f32) -> *const f32 {
+    let g = game();
+    let (x, y) = (g.sub.x, g.sub.y);
+    let mut best = (-1.0, -1.0, range);
+    for p in g.props.iter() {
+        if !p.alive || !(p.kind == 1 || (p.kind == 2 && p.open < 1.0) || (p.kind == 5 && p.open < 1.0)) {
+            continue;
+        }
+        let d = math::len(p.x - x, p.y - y);
+        if d < best.2 {
+            best = (p.x, p.y - p.h * 0.4, d);
+        }
+    }
+    unsafe {
+        NEAREST = [best.0, best.1];
+        std::ptr::addr_of!(NEAREST) as *const f32
+    }
+}
+
 // For the tests: the signed distance to the rock at a point.
 #[no_mangle]
 pub extern "C" fn cave_sdf(x: f32, y: f32) -> f32 {
