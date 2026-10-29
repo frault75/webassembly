@@ -179,7 +179,7 @@ function startRun(daily = false) {
   audio.music("secteur", { sector: first, seed: seed & 0xffff });
   audio.sfx("secteur");
   if (!save.vuConsigne) {
-    $("#consigne .petit").textContent = matchMedia("(pointer: coarse)").matches ? "Glissez n'importe où pour piloter" : "Flèches ou ZQSD pour piloter · Espace : bombe";
+    $("#consigne .petit").textContent = matchMedia("(pointer: coarse)").matches ? "Glissez n'importe où pour piloter" : "Flèches ou ZQSD pour piloter · Espace\u202f: bombe";
     $("#consigne").classList.add("vu");
   }
   if (params.has("boss")) engine.skipToBoss();
@@ -251,7 +251,7 @@ function card(id, onPick) {
 
 function openChoice(level) {
   choosing = { level };
-  setTimeScale(0.04);
+  setTimeScale(0.015);
   audio.slowmo(true);
   audio.sfx("niveau");
   $(".val-niveau-choix").textContent = level;
@@ -368,12 +368,27 @@ function endRun(abandon = false) {
     ["Frôlements", fmt(h[HUD.grazes])],
   ]);
   $(".val-fin-gain").textContent = `+${fmt(gain)} cristaux · ${fmt(save.credits)} au total`;
+  const date = new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+  shareText = `${run.daily ? `Nébula · Défi du ${date}` : "Nébula"}\u202f: ${fmt(score)} points, ${sectorLabel(s, h[HUD.loop]).toLowerCase()} (${SECTORS[s].name}) avec ${/^[AEIOUÉ]/.test(SHIPS[run.ship].name) ? "l'" : "le "}${SHIPS[run.ship].name}.`;
+  $(".val-partage").textContent = "";
   paint($("#fin .gain canvas"), "cristal");
   show("fin");
   $("#consigne").classList.remove("vu");
   audio.danger(false);
   audio.slowmo(false);
   if (abandon) audio.music("defaite", { seed: 3 });
+}
+
+let shareText = "";
+async function share() {
+  const url = location.href.split(/[?#]/)[0];
+  try {
+    if (navigator.share) await navigator.share({ title: "Nébula", text: shareText, url });
+    else {
+      await navigator.clipboard.writeText(`${shareText}\n${url}`);
+      $(".val-partage").textContent = "Copié";
+    }
+  } catch {}
 }
 
 // ---------------------------------------------------------------- pause, settings, hangar
@@ -412,7 +427,7 @@ function openSettings(back) {
     const k = r.dataset.reglage;
     if (r.tagName === "INPUT") {
       r.value = save[k];
-      $(`.val-${k}`).textContent = k === "sensibilite" ? `${(save[k] / 100).toFixed(1)}×` : `${save[k]} %`;
+      $(`.val-${k}`).textContent = k === "sensibilite" ? `${(save[k] / 100).toFixed(1).replace(".", ",")}×` : `${save[k]}\u202f%`;
     } else for (const b of $$("button", r)) b.classList.toggle("actif", b.dataset.v === save[k]);
   }
   show(...(back === "pause" ? ["hud", "reglages"] : ["reglages"]));
@@ -421,7 +436,7 @@ for (const r of $$("input[data-reglage]")) {
   r.addEventListener("input", () => {
     const k = r.dataset.reglage;
     save[k] = Number(r.value);
-    $(`.val-${k}`).textContent = k === "sensibilite" ? `${(save[k] / 100).toFixed(1)}×` : `${save[k]} %`;
+    $(`.val-${k}`).textContent = k === "sensibilite" ? `${(save[k] / 100).toFixed(1).replace(".", ",")}×` : `${save[k]}\u202f%`;
     audio.setVolumes({ music: save.musique / 100, sfx: save.effets / 100 });
     if (k === "effets") audio.sfx("survol");
     store();
@@ -518,6 +533,7 @@ document.addEventListener("click", (e) => {
     paused = false;
     endRun(true);
   } else if (a === "rejouer") startRun(run?.daily);
+  else if (a === "partager") share();
   else if (a === "accueil") toTitle();
   else if (a === "hangar-ok") {
     if (!save.unlocked[hangarSel]) {
@@ -834,7 +850,7 @@ function updateHud(h, dt) {
   const score = Math.floor(h[HUD.score]);
   if (score !== lastHud.score) $("#hud .score").textContent = fmt((lastHud.score = score));
   const mult = Math.floor(h[HUD.mult] * 10) / 10;
-  if (mult !== lastHud.mult) $(".val-mult").textContent = `×${(lastHud.mult = mult).toFixed(1)}`;
+  if (mult !== lastHud.mult) $(".val-mult").textContent = `×${(lastHud.mult = mult).toFixed(1).replace(".", ",")}`;
   $("#hud .mult .jauge i").style.transform = `scaleX(${clamp(h[HUD.combo], 0, 1)})`;
   $("#hud .mult").style.opacity = mult > 1 ? 1 : 0.35;
   if (h[HUD.sector] !== lastHud.sector || h[HUD.loop] !== lastHud.loop) {
@@ -1042,7 +1058,7 @@ async function boot() {
     console.error(err);
     const e = $("#chargement .erreur");
     e.hidden = false;
-    e.textContent = `Impossible de lancer le jeu : ${err.message}`;
+    e.textContent = `Impossible de lancer le jeu\u202f: ${err.message}`;
   }
 }
 

@@ -19,8 +19,8 @@ export const BOSSES = ["Le Concasseur", "La Méduse", "La Forteresse", "La Reine
 
 // rarity: 0 commune, 1 rare, 2 exotique. `text(level)` describes the level being taken.
 export const UPGRADES = [
-  { name: "Cadence", icon: "ic_cadence", rarity: 0, text: () => "Les canons tirent 16 % plus vite." },
-  { name: "Puissance", icon: "ic_degats", rarity: 0, text: () => "+18 % de dégâts pour toutes les armes." },
+  { name: "Cadence", icon: "ic_cadence", rarity: 0, text: () => "Les canons tirent 16\u202f% plus vite." },
+  { name: "Puissance", icon: "ic_degats", rarity: 0, text: () => "+18\u202f% de dégâts pour toutes les armes." },
   { name: "Multitir", icon: "ic_multitir", rarity: 0, text: () => "Un flux de tir de plus, en éventail." },
   { name: "Faisceau", icon: "ic_laser", rarity: 1, text: (l) => (l === 1 ? "Un rayon continu fond tout ce qui passe devant le nez." : "Faisceau plus large, plus brûlant.") },
   { name: "Missiles", icon: "ic_missiles", rarity: 1, text: (l) => `Salves de ${1 + l} missiles à tête chercheuse.` },
@@ -32,7 +32,7 @@ export const UPGRADES = [
   { name: "Bouclier", icon: "ic_bouclier", rarity: 0, text: () => "Un point de bouclier qui se recharge seul." },
   { name: "Réparation", icon: "ic_reparation", rarity: 0, text: () => "Répare 2 points de coque." },
   { name: "Aimant", icon: "ic_aimant", rarity: 0, text: () => "Attire cristaux et énergie de bien plus loin." },
-  { name: "Critique", icon: "ic_critique", rarity: 1, text: () => "+6 % de chances de coup critique." },
+  { name: "Critique", icon: "ic_critique", rarity: 1, text: () => "+6\u202f% de chances de coup critique." },
   { name: "Perforant", icon: "ic_perforant", rarity: 1, text: () => "Les tirs traversent un ennemi de plus." },
   { name: "Ricochet", icon: "ic_ricochet", rarity: 1, text: () => "Les tirs rebondissent vers une autre cible." },
   { name: "Propulseurs", icon: "ic_vitesse", rarity: 0, text: () => "Vaisseau et projectiles plus rapides." },
@@ -43,7 +43,7 @@ export const UPGRADES = [
   { name: "Champ cryo", icon: "ic_gel", rarity: 1, text: () => "Les balles ennemies ralentissent près du vaisseau." },
   { name: "Réflexes", icon: "ic_ralenti", rarity: 2, text: () => "Le temps se fige quand une balle va vous toucher." },
   { name: "Coque", icon: "ic_coeur", rarity: 1, text: () => "+1 point de coque maximum." },
-  { name: "Prospecteur", icon: "ic_cristal", rarity: 0, text: () => "+25 % de cristaux récoltés." },
+  { name: "Prospecteur", icon: "ic_cristal", rarity: 0, text: () => "+25\u202f% de cristaux récoltés." },
   { name: "Lames", icon: "ic_orbite", rarity: 2, text: (l) => (l === 1 ? "Une lame tourne autour du vaisseau et tranche tout." : `${l} lames en orbite.`) },
 ];
 

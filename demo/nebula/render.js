@@ -19,10 +19,10 @@ const MAX_WAVES = 8;
 // The look of each sector's sky.
 export const SKIES = [
   { deep: [0.010, 0.013, 0.028], a: [1.0, 0.55, 0.25], b: [0.15, 0.55, 0.62], c: [1.0, 0.7, 0.4], amount: 0.8, planet: [0.86, 0.3, 120.0, 1.0], planetCol: [0.95, 0.55, 0.3], rings: 1, station: 0, veins: 0, sun: 0, dust: 1.0 },
-  { deep: [0.014, 0.008, 0.03], a: [0.95, 0.3, 0.8], b: [0.25, 0.45, 1.0], c: [0.7, 0.55, 1.0], amount: 1.3, planet: [0.0, 0.0, 1.0, 0.0], planetCol: [0.4, 0.3, 0.9], rings: 0, station: 0, veins: 0, sun: 0, dust: 0.7 },
+  { deep: [0.014, 0.008, 0.03], a: [0.95, 0.3, 0.8], b: [0.25, 0.45, 1.0], c: [0.7, 0.55, 1.0], amount: 0.95, planet: [0.0, 0.0, 1.0, 0.0], planetCol: [0.4, 0.3, 0.9], rings: 0, station: 0, veins: 0, sun: 0, dust: 0.7 },
   { deep: [0.009, 0.011, 0.018], a: [1.0, 0.38, 0.18], b: [0.3, 0.38, 0.55], c: [1.0, 0.6, 0.35], amount: 0.6, planet: [0.12, 0.62, 170.0, 1.0], planetCol: [0.35, 0.42, 0.6], rings: 0, station: 1, veins: 0, sun: 0, dust: 0.5 },
   { deep: [0.008, 0.018, 0.014], a: [0.35, 0.95, 0.45], b: [0.55, 0.3, 0.95], c: [0.3, 1.0, 0.8], amount: 0.95, planet: [0.9, 0.15, 70.0, 1.0], planetCol: [0.45, 0.85, 0.4], rings: 0, station: 0, veins: 1, sun: 0, dust: 0.8 },
-  { deep: [0.02, 0.012, 0.026], a: [1.0, 0.75, 0.4], b: [0.65, 0.45, 1.0], c: [1.0, 0.55, 0.75], amount: 1.1, planet: [0.0, 0.0, 1.0, 0.0], planetCol: [1.0, 0.85, 0.5], rings: 0, station: 0, veins: 0, sun: 1, dust: 0.85 },
+  { deep: [0.02, 0.012, 0.026], a: [1.0, 0.75, 0.4], b: [0.65, 0.45, 1.0], c: [1.0, 0.55, 0.75], amount: 0.9, planet: [0.0, 0.0, 1.0, 0.0], planetCol: [1.0, 0.85, 0.5], rings: 0, station: 0, veins: 0, sun: 1, dust: 0.85 },
 ];
 
 const VERT_FULL = `#version 300 es
@@ -194,7 +194,7 @@ void main() {
   float d1 = texture(u_noise, nuv + vec2(u_time * 0.01, 0.0)).g;
   float d2 = texture(u_noise, nuv * 2.7 - vec2(0.0, u_time * 0.02)).b;
   float detail = 0.45 + 0.9 * d1 * d2 * 2.0;
-  vec3 c = g.rgb * g.rgb * 1.3 * detail;
+  vec3 c = g.rgb * g.rgb * 1.0 * detail;
   float edge = smoothstep(0.0, 0.04, uv.x) * smoothstep(1.0, 0.96, uv.x);
   o = vec4(c * edge, 0.0);
 }`;
@@ -314,7 +314,7 @@ void main() {
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) c += texture(u_src, v_uv + vec2(x, y) * u_texel).rgb;
   c /= 9.0;
   float l = max(c.r, max(c.g, c.b));
-  float k = smoothstep(0.55, 1.4, l);
+  float k = smoothstep(0.75, 1.7, l);
   o = vec4(c * k, 1.0);
 }`;
 const FRAG_DOWN = `#version 300 es

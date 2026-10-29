@@ -69,6 +69,9 @@ pub fn spawn(g: &mut Game, sector: usize) {
                     let mut s = part(g, S::Boss2Tentacule, 2, W / 2.0, -90.0, 120.0, 9.0, 20.0 - seg as f32, 20.0 - seg as f32);
                     s.c = tentacle as f32;
                     s.d = seg as f32;
+                    // Translucent teal, like the bell: body, not bullets.
+                    s.tint = Rgb(0.45, 0.85, 1.0);
+                    s.glow = 0.35;
                     s.size = 0;
                     s.credits = 0.0;
                     s.xp = 1.0;

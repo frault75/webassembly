@@ -146,7 +146,7 @@ impl Game {
             put(&mut add, b.x, b.y, a, b.w, b.h, b.sprite, 0.0, 1.0, c, 1.0);
         }
 
-        // Enemy bullets: a coloured halo and a bright core.
+        // Enemy bullets: a dark backing, a coloured halo and a bright core.
         let n = self.eb.n;
         for i in 0..n {
             let (x, y) = (self.eb.x[i], self.eb.y[i]);
@@ -156,7 +156,9 @@ impl Game {
             let spr = self.eb.sprite[i];
             let rot = if spr == S::BalleEtoile { self.eb.life[i] * 6.0 } else { a };
             let fade = clamp(self.eb.life[i] * 8.0, 0.0, 1.0);
-            put(&mut add, x, y, 0.0, s * 2.6, s * 2.6, S::Lueur, 0.0, 0.0, c, 0.55 * fade);
+            // A soft dark backing keeps them readable over the bright gas.
+            put(&mut lit, x, y, 0.0, s * 2.2, s * 2.2, S::Lueur, 0.0, 0.0, Rgb(0.0, 0.0, 0.0), 0.75 * fade);
+            put(&mut add, x, y, 0.0, s * 2.3, s * 2.3, S::Lueur, 0.0, 0.0, c, 0.5 * fade);
             put(&mut add, x, y, rot, s, if spr == S::BalleAiguille { s * 1.4 } else { s }, spr, 0.0, 1.0, c.mix(WHITE, 0.55), fade);
         }
 
