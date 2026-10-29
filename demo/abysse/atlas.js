@@ -1316,6 +1316,16 @@ function sparkle(P, x, y, r, a = 1) {
   }
 }
 // ===== submarines (face right): painted composite hulls, acrylic domes, LED floodlights, ducted thrusters
+//
+// Attachment points, world units from the sprite centre (+x forward, +y down), for the page's `mount`:
+//   sub            lamp (main, upper)   second lamp      prop (centre of "helice", drawn behind the hull)
+//   sub_luciole    [14.0, -10.9]        [14.3,  8.6]     [-19.0, -0.2]
+//   sub_marlin     [22.0,   3.6]        —                [-24.0,  0.0]
+//   sub_foreuse    [14.9, -12.0]        [14.2, 10.4]     [-25.8, -0.6]
+//   sub_sonde      [17.7,  -9.8]        [16.4,  7.2]     [-22.4, -0.2]
+//   sub_abysse     [26.3,  -2.0]        [25.6, 14.6]     [-29.3, -9.0]
+//   drone_sonde    [ 4.3,  -1.25] (camera eye at [4.1, 1.3]); no propeller.
+// Every lamp points along +x. "helice" (5 × 12) is the propeller seen edge-on: squash its height to turn it.
 
 // painted composite: glossy clear-coat over a smooth gradient
 function paint(P, sh, col, o = {}) {
@@ -2604,6 +2614,7 @@ def('meduse_couronne', 18, 18, (P) => {
 });
 
 // siphonophore: the head (float and swimming bells) and a repeating stem segment; the stem runs along y = 0
+// (it leaves the head at x = -5; segments are 8 wide edge to edge: space them 7.5–8)
 def('siphono_tete', 10, 10, (P) => {
   const { E } = P;
   const gl = [120, 230, 255], vi = [180, 120, 255];
@@ -2712,6 +2723,7 @@ def('crevette', 6, 3, (P) => {
 });
 
 // anglerfish: a dark globe of a body, an enormous mouth full of needle teeth, the lure glowing above
+// (esca centre [11.4, -7.6] from the sprite centre, radius 0.9; the gape opens around [7, 1.8])
 def('baudroie', 28, 22, (P) => {
   const { A, E } = P;
   const skin = [40, 32, 34], skinL = [74, 60, 60], lure = [130, 255, 230];
@@ -2764,6 +2776,8 @@ def('baudroie', 28, 22, (P) => {
 });
 
 // black dragonfish: fanged jaws, a red light behind the eye, a glowing chin barbel; the body chains behind
+// (neck tube 3.6 tall on y = 0 at x = -7; head → first segment ≈ 9.5, segment → segment ≈ 5.5–6; red light [2, -0.6],
+// barbel lure [0, 3.1])
 const DRAGON = { blk: [18, 16, 24], sheen: [70, 60, 120], ph: [130, 110, 255], red: [255, 50, 40], lure: [140, 230, 255] };
 
 function dragonBody(P, sh, h) {
@@ -3078,6 +3092,11 @@ def('meduse_geante', 46, 64, (P) => {
 
 // ===== the leviathan: a colossal ancient serpent-fish. Segments chain behind the head, to the left.
 // Body tube: 30 units tall, centred on y = 0 (head neck, every segment, tail root). Round ends hide the joins.
+// Chain (centre to centre along the body): head → first segment 66, segment → segment 42 (38–46 works),
+// last segment → tail 40. Draw the tail first, then the segments from the tail toward the head, the head last.
+// Head landmarks (from its centre): mouth gape centre [36, 4] (fang tips [44.4, -3.2] / chin [42.8, 12.4]),
+// throat glow [10, 4.4], eyes [8.6, -8.4] r 2.5, [15.6, -9.6] r 2, [21.6, -10.4] r 1.6, [26.6, -10.6] r 1.2,
+// gill lights x -34 … -21, chin lures [14.6, 26] and [25, 25].
 const LEV = {
   dark: [26, 34, 40], slate: [46, 58, 64], sheen: [70, 150, 146], belly: [92, 98, 92], bone: [98, 102, 94], boneD: [52, 56, 54],
   eye: [40, 255, 210], gill: [150, 90, 255], ph: [60, 200, 255], throat: [255, 90, 30], mem: [30, 40, 50],
@@ -3252,7 +3271,8 @@ function mound(P, x, y, w, h, col = [168, 150, 118]) {
   return sh;
 }
 
-// kelp: a stipe running edge to edge (0.7 wide at the top and the bottom, so segments chain), a gas bladder and a blade
+// kelp: a stipe running edge to edge (1 unit wide at the top and the bottom, so segments stack every 18 units;
+// mirror every other one), a gas bladder and a blade
 def('algue_seg', 7, 18, (P) => {
   const st = [124, 98, 44], bl = [158, 126, 52], blD = [104, 84, 34];
   // blade: long, wavy, with a midrib; translucent toward its ruffled edge
