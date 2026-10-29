@@ -89,7 +89,8 @@ Causette rassemble aussi les autres démos d'IA, avec le bouton + :
 - **Photo** : on joint une image et on pose une question dessus. Causette libère la mémoire de son modèle de conversation et charge le modèle de vision de [Causette voit](#démo--causette-voit-une-ia-qui-regarde-vos-photos), qui reste ensuite pour la conversation : un téléphone n'a pas la place pour deux modèles à la fois.
 - **Document** : on joint un PDF ou un texte, et Causette répond à partir de lui en citant les pages, avec la recherche de [Causette lit](#démo--causette-lit-discutez-avec-un-pdf). pdf.js n'est chargé qu'à ce moment-là.
 - **Traduire** : un mode où les messages (ou le texte d'une photo, d'un menu, d'un panneau) sont traduits par le [traducteur hors ligne](#démo--traducteur-hors-ligne), sans passer par l'IA de conversation. Sur téléphone, le modèle de conversation attend sur l'appareil pendant ce temps et revient ensuite.
-- **Sur un hébergement**, copier `demo/llm/`, `demo/lit/` et `demo/traducteur/` à côté de `demo/causette/`.
+- **Karaoké** : on choisit une chanson, et l'IA du [karaoké](#démo--karaoké-ia) sépare la voix de la musique dans la conversation, avec un lecteur (de la voix seule au karaoké) et les deux pistes à télécharger. Sur téléphone, le modèle de conversation attend sur l'appareil pendant le calcul.
+- **Sur un hébergement**, copier `demo/llm/`, `demo/lit/`, `demo/traducteur/` et `demo/karaoke/` à côté de `demo/causette/`.
 
 - **Le moteur** : wllama, c'est-à-dire llama.cpp (le moteur de référence pour faire tourner des modèles de langage) compilé en WebAssembly. L'ancien moteur est la version 2.3.7, dont la variante un seul cœur emploie une mémoire ordinaire en 32 bits, compatible iPhone. La version 2.4 passe en mémoire 64 bits (Memory64), ce que Safari refuse.
 - **Le moteur v3, par défaut depuis qu'il marche sur iPhone** (l'ancien reste accessible avec `?moteur=v2`, sans photos ni documents) : wllama 3.8 sait calculer sur la puce graphique (WebGPU), là où le navigateur le permet.
@@ -143,6 +144,16 @@ Causette rassemble aussi les autres démos d'IA, avec le bouton + :
 - **Hors ligne** : la page garde ses fichiers sur l'appareil, et un bouton enregistre d'un coup toutes les langues avant un voyage (78 Mo en tout).
 - **Réutilisable** : `demo/traducteur/translate.js` offre la traduction et la lecture de photos à d'autres pages, comme Causette.
 - **Ce qui a été testé** : de vraies traductions et la lecture d'une photo de menu, dans Chromium en mode iPhone simulé, y compris hors ligne après rechargement. Pas encore sur un vrai iPhone. Les modèles sont petits : la traduction peut se tromper, surtout sur les menus.
+
+## Démo : karaoké IA
+
+[`demo/karaoke/`](demo/karaoke/) : choisissez une chanson, une IA sépare la voix de la musique directement sur l'appareil. Un curseur passe de la voix seule à la musique seule (le karaoké), et les deux pistes se téléchargent en WAV. Rien n'est envoyé sur Internet.
+
+- **L'IA** : SCNet (2024, licence MIT ; provenance et licences détaillées dans `demo/karaoke/LICENCES.txt`), 11 Mo en poids 8 bits. Elle tourne avec ONNX Runtime Web 1.18 en WebAssembly, dans sa version un seul cœur à mémoire ordinaire, la seule qu'accepte l'iPhone.
+- **Plusieurs calculs en parallèle sans en-têtes spéciaux** : le morceau est découpé en segments de 11 s. Sur ordinateur, plusieurs workers ont chacun leur propre moteur WebAssembly (3 sur un processeur à 4 cœurs) ; sur téléphone, un seul.
+- **Moins de mémoire** : la longueur des segments est devenue libre dans le modèle (aucun poids appris n'est modifié). ONNX Runtime réserve alors 515 Mo au lieu de 1,25 Go pour 11 s de musique.
+- **Mesures** (Chromium, processeur à 4 cœurs) : 82 s de calcul par minute de musique avec 3 workers, 188 s avec un seul ; compter plusieurs minutes pour une chanson sur téléphone, écran allumé. Sur un mélange test (voix parlée sur du jazz), 88 % de l'énergie de la voix arrive dans la piste voix ; voix + musique redonnent exactement l'original.
+- **Réutilisable** : `demo/karaoke/separate.js` est un module sans DOM (`separate()`, `toWav()`, `release()`), utilisé aussi par Causette.
 
 ## Pourquoi un langage « pour agents IA » ?
 

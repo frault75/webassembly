@@ -1,0 +1,72 @@
+Karaoké IA : licences et provenance des fichiers tiers
+=====================================================
+
+scnet.onnx : l'IA qui sépare la voix (SCNet)
+--------------------------------------------
+SCNet (Sparse Compression Network) : Tong, Zhu, Chen, Kang, Jiang, Li, Wu, Meng,
+« SCNet: Sparse Compression Network for Music Source Separation », ICASSP 2024 (arXiv:2401.13276).
+Code et poids : https://github.com/starrytong/SCNet, licence MIT (texte ci-dessous).
+L'auteur a confirmé que les poids pré-entraînés sont sous licence MIT et que les versions
+converties (ONNX compris) peuvent être redistribuées avec attribution (starrytong/SCNet#35, 2026).
+Entraîné sur MUSDB18-HQ (Rafii et al., 2019) ; point de contrôle distribué par
+ZFTurbo/Music-Source-Separation-Training (Roman Solovyev, licence MIT).
+
+Chaîne de conversion :
+1. Export ONNX et poids en 8 bits par audiojs (@audio/neural-separate, licence MIT) :
+   https://huggingface.co/audiojs/scnet, révision e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46,
+   scnet.int8.onnx, SHA-256 98228931494151762a1c4ab1ec7899a894b1f81fd4a509921a9d2f9bacc50845.
+2. Même réseau ré-instancié pour 120 trames (2,8 s), poids inchangés, par Tab-Translator-Pro :
+   https://github.com/quantumq1981/Tab-Translator-Pro, models/scnet-compact/scnet-f120.int8.onnx,
+   SHA-256 3a926ef9710754f8bc04b3ded790ac6a0ac10465ca06a50e367382deed53d180.
+3. Ici (build/scnet_dynamic.py) : la longueur des segments devient libre. Les 4 matrices de DFT
+   et les 22 formes qui dépendent du nombre de trames sont calculées à partir de l'entrée ;
+   aucun poids appris n'est modifié. La page utilise 476 trames (11 s), la longueur
+   d'entraînement de SCNet. Sorties identiques aux versions à longueur fixe à 112 dB près.
+   SHA-256 de scnet.onnx : 5cfd8dafce5efa1d08d9fb944869264d0d6de874328ec4b550b5cd78d5bb31db.
+
+MIT License
+
+Copyright (c) 2024 starrytong
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES
+OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+ort.wasm-core.min.js, ort-wasm-simd.wasm, ort-wasm.wasm : ONNX Runtime Web 1.18.0
+---------------------------------------------------------------------------------
+Paquet npm onnxruntime-web@1.18.0 (https://github.com/microsoft/onnxruntime), version à un seul
+cœur et mémoire ordinaire (non partagée, 32 bits), la seule qu'iOS accepte sans en-têtes COOP/COEP.
+
+MIT License
+
+Copyright (c) Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

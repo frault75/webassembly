@@ -1,0 +1,3 @@
+# Apache (most shared hosts): the right type for WebAssembly and AI model files.
+AddType application/wasm .wasm
+AddType application/octet-stream .onnx

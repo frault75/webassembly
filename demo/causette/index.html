@@ -93,6 +93,11 @@
   mark { background: rgba(124, 92, 255, 0.35); color: inherit; border-radius: 3px; }
   .attached select { font: inherit; font-size: 13px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 2px 4px; }
   .label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .player { display: grid; gap: 8px; margin-top: 6px; }
+  .player .row { display: flex; align-items: center; gap: 8px; }
+  .player input[type="range"] { flex: 1; accent-color: var(--accent); }
+  .player .ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .player .time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 84px; text-align: right; }
   .copy { font: inherit; font-size: 13px; margin-top: 6px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 3px 10px; cursor: pointer; }
 </style>
 </head>
@@ -125,6 +130,7 @@
       <button type="button" id="tool-photo"><b>Photo</b><span>Montrez une image à Causette et posez une question dessus</span></button>
       <button type="button" id="tool-document"><b>Document</b><span>Un PDF ou un texte : Causette répond à partir de lui, en citant les pages</span></button>
       <button type="button" id="tool-translate"><b>Traduire</b><span>Un texte ou une photo (menu, panneau) : français, anglais, espagnol, hors ligne</span></button>
+      <button type="button" id="tool-karaoke"><b>Karaoké</b><span>Une chanson : l'IA sépare la voix de la musique (quelques minutes sur téléphone)</span></button>
       <button type="button" id="new"><b>Nouvelle conversation</b><span>Efface les messages ; le document reste joint</span></button>
     </div>
     <div class="attachments" id="attachments"></div>
@@ -136,6 +142,7 @@
   </form>
   <input type="file" id="photo-file" accept="image/*" hidden>
   <input type="file" id="doc-file" accept="application/pdf,.pdf,.txt,.md,text/plain" hidden>
+  <input type="file" id="song-file" accept="audio/*,.mp3,.m4a,.wav,.aac,.flac,.ogg" hidden>
 </footer>
 
 <script type="module">
@@ -478,6 +485,167 @@ $("tool-translate").addEventListener("click", async () => {
     engine = null;
   }
 });
+
+$("tool-karaoke").addEventListener("click", () => {
+  $("menu").hidden = true;
+  $("song-file").click();
+});
+$("song-file").addEventListener("change", (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (file && !busy) karaoke(file);
+});
+
+// The voice and the music of a song, separated by SCNet in the karaoke demo's module.
+async function karaoke(file) {
+  busy = true;
+  $("suggestions")?.remove();
+  bubble("user", render(`Chanson : ${file.name}`));
+  const box = bubble("tool", `<b>Séparation de la voix et de la musique</b><div class="bar"><div></div></div><div class="status">Lecture du fichier…</div>`);
+  const bar = box.querySelector(".bar div");
+  const status = box.querySelector(".status");
+  const cancel = document.createElement("button");
+  cancel.className = "copy";
+  cancel.textContent = "Annuler";
+  box.append(cancel);
+  const stop = new AbortController();
+  cancel.addEventListener("click", () => stop.abort());
+  $("send").disabled = true;
+  let wake = null;
+  try {
+    // A phone has no room for both: the conversation model waits on the device meanwhile.
+    if (isPhone && engine) {
+      await engine.release?.();
+      engine = null;
+    }
+    const k = await import("../karaoke/separate.js");
+    const song = await k.decode(file);
+    const seconds = song.channels[0].length / song.sampleRate;
+    const limit = isPhone ? 8 * 60 : 30 * 60;
+    if (seconds > limit) throw new Error(`le morceau dure ${k.duration(seconds)}, la limite ici est de ${limit / 60} minutes`);
+    status.textContent = `Morceau de ${k.duration(seconds).replace("environ ", "")} · calcul estimé : ${k.duration(k.estimate(seconds))}. Gardez l'écran allumé.`;
+    wake = await navigator.wakeLock?.request("screen").catch(() => null);
+    const result = await k.separate(song, {
+      signal: stop.signal,
+      onProgress: (p) => {
+        if (p.fraction != null) bar.style.width = `${100 * p.fraction}%`;
+        if (p.message) status.textContent = p.message;
+      },
+    });
+    k.release();
+    cancel.remove();
+    box.innerHTML = `<b>Voix et musique séparées</b> · calcul : ${k.duration(result.seconds)}`;
+    player(result, file.name, k.toWav);
+  } catch (e) {
+    cancel.remove();
+    box.innerHTML = e?.name === "AbortError" ? "<b>Séparation annulée.</b>" : `<b>La séparation a échoué</b> : ${escape(e.message ?? String(e))}`;
+    import("../karaoke/separate.js").then((k) => k.release()).catch(() => {});
+  }
+  wake?.release().catch(() => {});
+  finish();
+}
+
+// One player at a time, shared by all the songs of the conversation.
+let audio = null;
+let playing = null; // { stop() } of the player playing now
+function player(result, name, toWav) {
+  if (!audio) {
+    // iOS: play even when the ring/silent switch is on silent.
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = "playback";
+    } catch {}
+    audio = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  const length = result.vocals[0].length;
+  const track = (channels) => {
+    const b = audio.createBuffer(channels.length, length, result.sampleRate);
+    channels.forEach((ch, i) => b.copyToChannel(ch, i));
+    return b;
+  };
+  const buffers = { voice: track(result.vocals), music: track(result.music) };
+  result.vocals = result.music = null; // one copy at a time
+  const total = length / result.sampleRate;
+  const gains = { voice: audio.createGain(), music: audio.createGain() };
+  for (const g of Object.values(gains)) g.connect(audio.destination);
+  const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+  const div = bubble("assistant", `<div class="label">${escape(name)}</div>
+    <div class="player">
+      <div class="row"><button type="button" class="copy play">Lecture</button><input type="range" class="seek" min="0" max="1000" value="0" aria-label="Position"><span class="time">0:00 / ${clock(total)}</span></div>
+      <input type="range" class="mix" min="0" max="100" value="100" aria-label="Voix ou musique">
+      <div class="ends"><span>voix seule</span><span>original</span><span>karaoké</span></div>
+      <div class="row"><button type="button" class="copy wav-music">Télécharger la musique</button><button type="button" class="copy wav-voice">Télécharger la voix</button></div>
+    </div>`);
+  const [play, seek, time, mix] = [".play", ".seek", ".time", ".mix"].map((q) => div.querySelector(q));
+  let nodes = null;
+  let position = 0;
+  const now = () => (nodes ? Math.min(total, nodes.offset + audio.currentTime - nodes.at) : position);
+  const show = () => {
+    time.textContent = `${clock(now())} / ${clock(total)}`;
+    seek.value = String(Math.round((1000 * now()) / total));
+    if (nodes) requestAnimationFrame(show);
+  };
+  // 0 = voice only, 50 = the original, 100 = music only (karaoke).
+  const applyMix = () => {
+    const v = Number(mix.value);
+    gains.voice.gain.value = Math.min(1, (100 - v) / 50);
+    gains.music.gain.value = Math.min(1, v / 50);
+  };
+  const pause = () => {
+    if (!nodes) return;
+    position = now();
+    for (const s of nodes.sources) {
+      s.onended = null;
+      try {
+        s.stop();
+      } catch {}
+    }
+    nodes = null;
+    play.textContent = "Lecture";
+  };
+  const start = () => {
+    if (playing && playing.stop !== pause) playing.stop();
+    playing = { stop: pause };
+    audio.resume();
+    if (position >= total - 0.05) position = 0;
+    const sources = ["voice", "music"].map((k) => {
+      const s = audio.createBufferSource();
+      s.buffer = buffers[k];
+      s.connect(gains[k]);
+      return s;
+    });
+    const at = audio.currentTime + 0.05;
+    for (const s of sources) s.start(at, position);
+    sources[0].onended = () => {
+      pause();
+      position = 0;
+      show();
+    };
+    nodes = { sources, at, offset: position };
+    play.textContent = "Pause";
+    show();
+  };
+  applyMix();
+  mix.addEventListener("input", applyMix);
+  play.addEventListener("click", () => (nodes ? pause() : start()));
+  seek.addEventListener("change", () => {
+    const was = !!nodes;
+    pause();
+    position = (total * Number(seek.value)) / 1000;
+    if (was) start();
+    show();
+  });
+  const download = (key, suffix) => {
+    const b = buffers[key];
+    const url = URL.createObjectURL(toWav(Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i)), b.sampleRate));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${name.replace(/\.[^.]+$/, "")} (${suffix}).wav`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+  div.querySelector(".wav-music").addEventListener("click", () => download("music", "musique"));
+  div.querySelector(".wav-voice").addEventListener("click", () => download("voice", "voix"));
+}
 
 async function stopTranslating() {
   translating = null;

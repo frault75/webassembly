@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d14">
+<title>Karaoké IA · la voix et la musique séparées sur votre appareil</title>
+<meta name="description" content="Une IA sépare la voix et la musique de n'importe quelle chanson, directement dans votre navigateur, en WebAssembly. Rien n'est envoyé sur Internet.">
+<style>
+  :root {
+    --bg: #0b0d14;
+    --panel: #141826;
+    --panel-2: #1b2033;
+    --line: #2a3048;
+    --text: #eef0fa;
+    --muted: #9aa1c0;
+    --accent: #7c5cff;
+    --voice: #ff5fa2;
+    --music: #5cc8ff;
+    --ok: #3fd18b;
+    --bad: #ff6b6b;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 100dvh; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 10px; padding: 10px 16px; padding-top: max(10px, env(safe-area-inset-top)); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 19px; }
+  #badge { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; }
+  #badge.ok { color: var(--ok); border-color: rgba(63, 209, 139, 0.4); }
+  main { flex: 1; padding: 16px; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  .wrap { width: min(720px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+  .card h2 { margin: 0 0 6px; font-size: 22px; line-height: 1.25; overflow-wrap: anywhere; }
+  .card p { margin: 0 0 12px; color: var(--muted); }
+  .note { font-size: 13px; color: var(--muted); }
+  .note a { color: var(--accent); }
+  .private { display: flex; gap: 10px; align-items: flex-start; background: rgba(63, 209, 139, 0.08); border: 1px solid rgba(63, 209, 139, 0.3); border-radius: 12px; padding: 10px 12px; font-size: 14px; color: var(--text); margin-top: 14px; }
+  .private svg { flex: none; margin-top: 2px; color: var(--ok); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: inherit; font-weight: 600; border-radius: 12px; padding: 12px 18px; min-height: 48px; cursor: pointer; border: 1px solid var(--accent); background: var(--accent); color: #fff; text-decoration: none; }
+  .btn.ghost { background: transparent; color: var(--text); border-color: var(--line); font-weight: 500; }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+  .pick { width: 100%; font-size: 17px; }
+  input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .bar { height: 10px; border-radius: 5px; background: var(--panel-2); overflow: hidden; margin-top: 12px; }
+  .bar div { height: 100%; width: 0; background: linear-gradient(90deg, var(--voice), var(--accent), var(--music)); transition: width 0.4s; }
+  #progress-text { font-size: 15px; margin-top: 10px; font-variant-numeric: tabular-nums; }
+  #detail { font-size: 13px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .row.end { justify-content: flex-end; }
+  #play { width: 64px; height: 64px; border-radius: 50%; padding: 0; flex: none; }
+  #play svg { width: 28px; height: 28px; }
+  .time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
+  .seek { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  canvas#map { width: 100%; height: 72px; display: block; border-radius: 10px; background: var(--panel-2); cursor: pointer; touch-action: none; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; height: 32px; }
+  .mix { margin-top: 18px; }
+  .mix-labels { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+  .mix-labels b { color: var(--voice); font-weight: 600; }
+  .mix-labels b.m { color: var(--music); }
+  #mix { accent-color: var(--music); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .chip { font: inherit; font-size: 14px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px; cursor: pointer; min-height: 40px; }
+  .chip.on { border-color: var(--accent); background: rgba(124, 92, 255, 0.18); }
+  .downloads { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+  .downloads .btn { font-size: 15px; padding: 10px 12px; }
+  @media (max-width: 420px) { .downloads { grid-template-columns: 1fr; } }
+  #error { border-color: rgba(255, 107, 107, 0.5); }
+  #error h2 { color: var(--bad); font-size: 19px; }
+  details { color: var(--muted); font-size: 14px; }
+  details summary { cursor: pointer; color: var(--text); }
+  details li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Karaoké IA</h1>
+  <span id="badge">sur votre appareil</span>
+</header>
+<main>
+  <div class="wrap">
+    <section class="card" id="intro">
+      <h2>Enlevez la voix de n'importe quelle chanson</h2>
+      <p>Choisissez un morceau : une IA le sépare en deux pistes, la voix et la musique. Ensuite, un curseur passe de la voix seule à la musique seule, pour chanter par-dessus.</p>
+      <label class="btn pick" for="file">Choisir une chanson</label>
+      <input type="file" id="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus">
+      <p class="note" style="margin:8px 0 0">MP3, M4A, WAV… Sur iPhone, le bouton ouvre l'app Fichiers.</p>
+      <div class="private">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <span><b>Rien n'est envoyé sur Internet.</b> Le morceau ne quitte pas votre appareil : l'IA (11 Mo, téléchargée une seule fois) calcule dans votre navigateur, en WebAssembly.</span>
+      </div>
+      <p class="note" id="notice" style="margin:12px 0 0" hidden></p>
+    </section>
+
+    <section class="card" id="work" hidden>
+      <h2 id="work-title">Séparation de la voix…</h2>
+      <p id="song" style="margin:0"></p>
+      <div class="bar"><div id="bar"></div></div>
+      <div id="progress-text">Préparation…</div>
+      <div id="detail"></div>
+      <p class="note" id="awake" style="margin:12px 0">Laissez cette page ouverte et l'écran allumé : si le téléphone se met en veille, le calcul s'interrompt.</p>
+      <div class="row end"><button class="btn ghost" id="cancel" type="button">Annuler</button></div>
+    </section>
+
+    <section class="card" id="error" hidden>
+      <h2>Ça n'a pas marché</h2>
+      <p id="error-text"></p>
+      <div class="row"><button class="btn ghost" id="retry" type="button">Choisir une autre chanson</button></div>
+    </section>
+
+    <section class="card" id="player" hidden>
+      <h2 id="title"></h2>
+      <p class="note" id="stats" style="margin:0 0 14px"></p>
+      <div class="row" style="flex-wrap:nowrap">
+        <button class="btn" id="play" type="button" aria-label="Lecture"></button>
+        <div class="seek">
+          <canvas id="map" aria-hidden="true"></canvas>
+          <div class="row" style="justify-content:space-between"><span class="time" id="now">0:00</span><span class="time" id="total">0:00</span></div>
+        </div>
+      </div>
+      <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="Position dans le morceau">
+
+      <div class="mix">
+        <div class="mix-labels"><b>Voix seule</b><span>Original</span><b class="m">Musique seule</b></div>
+        <input type="range" id="mix" min="0" max="100" value="100" step="1" aria-label="Équilibre entre la voix et la musique">
+        <div class="chips">
+          <button class="chip" type="button" data-mix="100">Karaoké (musique seule)</button>
+          <button class="chip" type="button" data-mix="50">Original</button>
+          <button class="chip" type="button" data-mix="0">Voix seule</button>
+        </div>
+      </div>
+
+      <div class="downloads">
+        <button class="btn ghost" id="dl-music" type="button">Télécharger la musique (WAV)</button>
+        <button class="btn ghost" id="dl-voice" type="button">Télécharger la voix (WAV)</button>
+      </div>
+      <div class="row" style="margin-top:12px"><label class="btn ghost" for="file" style="flex:1">Autre chanson</label></div>
+    </section>
+
+    <section class="card">
+      <details>
+        <summary>Comment ça marche</summary>
+        <ul>
+          <li>L'IA est <b>SCNet</b> (Tong et al., 2024, licence MIT), entraînée à séparer voix, batterie, basse et autres instruments. On garde la voix ; la musique est le morceau moins la voix, donc les deux ensemble redonnent exactement l'original.</li>
+          <li>Elle tourne dans le navigateur grâce à <b>ONNX Runtime Web</b>, compilé en <b>WebAssembly</b>. Le morceau est découpé en segments de 11 secondes, qui se chevauchent un peu.</li>
+          <li>Sans en-têtes spéciaux du serveur, WebAssembly ne calcule que sur un cœur. La page lance donc plusieurs calculs indépendants (des « workers ») en parallèle sur ordinateur, et un seul sur téléphone, pour ménager la mémoire.</li>
+          <li>Rien n'est envoyé : la page, l'IA et le moteur viennent de ce site, puis tout se passe sur votre appareil.</li>
+        </ul>
+        <p class="note" id="engine" style="margin:0"></p>
+        <p class="note" style="margin:6px 0 0"><a href="LICENCES.txt">Licences et provenance</a></p>
+      </details>
+    </section>
+  </div>
+</main>
+
+<script type="module">
+import { decode, separate, release, toWav, device, estimate, duration } from "./separate.js";
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const dev = device();
+let workers = Math.max(1, Math.min(8, Number(params.get("coeurs")) || dev.workers));
+const fmt = (v, d = 0) => v.toLocaleString("fr-FR", { maximumFractionDigits: d, minimumFractionDigits: d });
+const clock = (s) => { s = Math.max(0, Math.floor(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const spoken = (s) => { s = Math.max(0, Math.round(s)); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`; };
+const show = (id) => { for (const c of ["work", "error", "player"]) $(c).hidden = c !== id; };
+const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1"/></svg>';
+$("awake").hidden = !dev.phone;
+$("engine").textContent = `Sur cet appareil : ${workers} calcul${workers > 1 ? "s" : ""} en parallèle${dev.phone ? " (téléphone ou tablette)" : ""}, ${navigator.hardwareConcurrency || "?"} cœurs.`;
+
+// Less memory: first one worker instead of several, then shorter segments (a little less
+// precise). Each worker holds about 0.5 GB with 11 s segments, 0.3 GB with 5.5 s, 0.17 GB with 2.8 s.
+const lighter = ({ workers, frames }) => (workers > 1 ? { workers: 1, frames } : frames > 120 ? { workers, frames: frames >= 476 ? 240 : 120 } : null);
+
+// A phone ends a tab that takes too much memory without telling the page. The page notes
+// when a separation starts; if it finds the note on the next visit, it asks for less memory.
+const PENDING = "karaoke-separation-en-cours";
+const store = { get() { try { return JSON.parse(localStorage.getItem(PENDING)); } catch { return null; } }, set(v) { try { localStorage.setItem(PENDING, JSON.stringify(v)); } catch {} }, clear() { try { localStorage.removeItem(PENDING); } catch {} } };
+let frames = dev.frames;
+const last = store.get();
+const light = dev.phone && last && Date.now() - last.t < 6 * 3600e3 && lighter(last);
+if (light) {
+  ({ workers, frames } = light);
+  $("notice").hidden = false;
+  $("notice").textContent = "La séparation précédente s'est interrompue (page fermée, mise en veille ou manque de mémoire). Cette fois, l'IA demandera moins de mémoire.";
+}
+store.clear();
+
+// ---------- separation ----------
+
+let controller = null;
+let wake = null;
+async function keepAwake(on) {
+  try {
+    if (on && !wake && navigator.wakeLock && document.visibilityState === "visible") {
+      wake = await navigator.wakeLock.request("screen");
+      wake.addEventListener("release", () => { wake = null; });
+    } else if (!on && wake) { await wake.release(); wake = null; }
+  } catch { wake = null; }
+}
+document.addEventListener("visibilitychange", () => { if (controller && document.visibilityState === "visible") keepAwake(true); });
+
+async function open(file) {
+  if (!file) return;
+  stop();
+  player = null;
+  $("intro").hidden = true;
+  show("work");
+  $("work-title").textContent = "Séparation de la voix…";
+  $("song").textContent = file.name;
+  $("bar").style.width = "0";
+  $("progress-text").textContent = "Lecture du fichier…";
+  $("detail").textContent = "";
+  $("cancel").disabled = false;
+  $("badge").className = "";
+  $("badge").textContent = "calcul en cours";
+  const name = file.name.replace(/\.[^.]+$/, "");
+  controller = new AbortController();
+  keepAwake(true);
+  let attempt = { workers, frames };
+  try {
+    let song = await decode(file);
+    const seconds = song.channels[0].length / song.sampleRate;
+    // Memory: during the separation the song and its vocals (2 x 21 MB a minute) plus the AI
+    // (0.5 GB per worker); afterwards the two tracks to play.
+    const limit = dev.phone ? 8 : 30;
+    if (seconds > limit * 60) throw new Error(`Ce morceau dure ${clock(seconds)} : la limite est de ${limit} minutes sur cet appareil.`);
+    $("song").textContent = `${file.name} · ${clock(seconds)}`;
+    $("detail").textContent = `Durée estimée : ${duration(estimate(seconds, attempt))}`;
+    let result;
+    for (;;) {
+      store.set({ t: Date.now(), ...attempt });
+      try {
+        result = await separate(song, { signal: controller.signal, ...attempt, onProgress: progress });
+        break;
+      } catch (err) {
+        // Out of memory: try again asking for less before giving up.
+        const next = err.code === "memory" && lighter(attempt);
+        if (!next) throw err;
+        attempt = next;
+        $("progress-text").textContent = "Mémoire insuffisante : nouvel essai avec moins de mémoire…";
+      }
+    }
+    store.clear();
+    release(); // gives the AI's memory back before playing
+    song = null;
+    await ready(result, name, file.name);
+  } catch (err) {
+    store.clear();
+    release();
+    if (err.name === "AbortError") {
+      $("intro").hidden = false;
+      show(null);
+    } else {
+      $("error-text").textContent = err.message || String(err);
+      show("error");
+      console.error(err);
+    }
+    $("badge").className = "";
+    $("badge").textContent = "sur votre appareil";
+  } finally {
+    controller = null;
+    keepAwake(false);
+    $("file").value = "";
+  }
+}
+
+function progress(p) {
+  $("bar").style.width = `${(100 * p.fraction).toFixed(1)}%`;
+  $("progress-text").textContent = p.message;
+  if (p.phase === "separate") {
+    $("detail").textContent = `${p.done} segment${p.done > 1 ? "s" : ""} sur ${p.total} · ${p.workers} calcul${p.workers > 1 ? "s" : ""} en parallèle · ${spoken(p.elapsed)} écoulées`;
+  } else if (p.phase === "download" || p.phase === "init") {
+    $("work-title").textContent = "Préparation de l'IA…";
+  }
+  if (p.phase === "separate") $("work-title").textContent = "Séparation de la voix…";
+}
+
+$("file").addEventListener("change", (e) => open(e.target.files[0]));
+$("cancel").addEventListener("click", () => { $("cancel").disabled = true; controller?.abort(); });
+$("retry").addEventListener("click", () => { $("intro").hidden = false; show(null); $("file").click(); });
+
+// ---------- playback: two sources, one gain each ----------
+
+let ctx = null;
+let player = null; // { voice: AudioBuffer, music: AudioBuffer, name, duration }
+let nodes = null; // playing: { sources, startedAt, offset }
+let position = 0;
+let raf = 0;
+const gains = {};
+
+function audio() {
+  if (!ctx) {
+    // iOS: play even when the ring/silent switch is on silent (Safari 17+).
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    ctx = new Ctx();
+    gains.voice = ctx.createGain();
+    gains.music = ctx.createGain();
+    gains.voice.connect(ctx.destination);
+    gains.music.connect(ctx.destination);
+    applyMix(true);
+  }
+  return ctx;
+}
+
+async function ready(result, name, fileName) {
+  const c = audio();
+  const C = result.vocals.length, N = result.vocals[0].length;
+  const buffer = (key) => {
+    const b = c.createBuffer(C, N, result.sampleRate);
+    result[key].forEach((ch, i) => b.copyToChannel(ch, i));
+    result[key] = null; // one copy at a time
+    return b;
+  };
+  player = { voice: buffer("vocals"), music: buffer("music"), name, duration: N / result.sampleRate };
+  position = 0;
+  $("title").textContent = fileName;
+  $("stats").textContent = `Séparé en ${spoken(result.seconds)} · ${result.workers} calcul${result.workers > 1 ? "s" : ""} en parallèle · segments de ${fmt(((result.frames - 1) * 1024) / result.sampleRate, 1)} s`;
+  $("total").textContent = clock(player.duration);
+  $("badge").className = "ok";
+  $("badge").textContent = "voix et musique séparées";
+  show("player");
+  drawMap();
+  updateTime();
+  setPlayIcon();
+}
+
+function play() {
+  if (!player) return;
+  const c = audio();
+  c.resume();
+  if (position >= player.duration - 0.05) position = 0;
+  const sources = ["voice", "music"].map((k) => {
+    const s = c.createBufferSource();
+    s.buffer = player[k];
+    s.connect(gains[k]);
+    return s;
+  });
+  const at = c.currentTime + 0.05;
+  for (const s of sources) s.start(at, position);
+  sources[0].onended = () => { if (nodes && nodes.sources === sources) { position = Math.min(player.duration, now()); stop(); if (position >= player.duration - 0.1) position = 0; updateTime(); } };
+  nodes = { sources, startedAt: at, offset: position };
+  setPlayIcon();
+  tick();
+}
+
+function now() {
+  if (!nodes) return position;
+  return Math.max(0, Math.min(player.duration, nodes.offset + ctx.currentTime - nodes.startedAt));
+}
+
+function stop() {
+  if (nodes) {
+    position = now();
+    const old = nodes;
+    nodes = null;
+    for (const s of old.sources) { s.onended = null; try { s.stop(); } catch {} }
+  }
+  cancelAnimationFrame(raf);
+  setPlayIcon();
+}
+
+function seek(t) {
+  const playing = !!nodes;
+  stop();
+  position = Math.max(0, Math.min(player.duration, t));
+  if (playing) play();
+  updateTime();
+}
+
+function setPlayIcon() {
+  $("play").innerHTML = nodes ? ICON_PAUSE : ICON_PLAY;
+  $("play").setAttribute("aria-label", nodes ? "Pause" : "Lecture");
+}
+
+function updateTime() {
+  if (!player) return;
+  const t = now();
+  $("now").textContent = clock(t);
+  if (!seeking) $("seek").value = String(Math.round((1000 * t) / player.duration));
+  drawCursor(t);
+}
+
+function tick() {
+  updateTime();
+  if (nodes) raf = requestAnimationFrame(tick);
+}
+
+$("play").addEventListener("click", () => (nodes ? stop() : play()));
+let seeking = false;
+$("seek").addEventListener("input", () => { seeking = true; $("now").textContent = clock((player.duration * $("seek").value) / 1000); });
+$("seek").addEventListener("change", () => { seeking = false; seek((player.duration * $("seek").value) / 1000); });
+
+// 0 = voice only, 50 = the original, 100 = music only (karaoke).
+function applyMix(instant) {
+  const v = Number($("mix").value);
+  const voice = Math.min(1, (100 - v) / 50), music = Math.min(1, v / 50);
+  if (ctx) {
+    for (const [k, g] of [["voice", voice], ["music", music]]) {
+      if (instant) gains[k].gain.value = g;
+      else gains[k].gain.setTargetAtTime(g, ctx.currentTime, 0.03);
+    }
+  }
+  for (const chip of document.querySelectorAll(".chip")) chip.classList.toggle("on", Number(chip.dataset.mix) === v);
+}
+$("mix").addEventListener("input", () => applyMix(false));
+for (const chip of document.querySelectorAll(".chip")) chip.addEventListener("click", () => { $("mix").value = chip.dataset.mix; applyMix(false); });
+applyMix(true);
+
+// ---------- the map: where the voice and the music are ----------
+
+let mapImage = null;
+function drawMap() {
+  const cv = $("map"), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = Math.max(50, Math.round(cv.clientWidth * dpr)), H = Math.round(72 * dpr);
+  cv.width = W;
+  cv.height = H;
+  const g = cv.getContext("2d");
+  g.clearRect(0, 0, W, H);
+  const rows = [["voice", "#ff5fa2", 0], ["music", "#5cc8ff", 1]];
+  const levels = rows.map(([k]) => {
+    const b = player[k], N = b.length, per = N / W, out = new Float32Array(W);
+    const chs = Array.from({ length: b.numberOfChannels }, (_, c) => b.getChannelData(c));
+    for (let x = 0; x < W; x++) {
+      let s = 0, n = 0;
+      for (let i = Math.floor(x * per), e = Math.min(N, Math.floor((x + 1) * per)); i < e; i += 4) for (const ch of chs) { s += ch[i] * ch[i]; n++; }
+      out[x] = Math.sqrt(s / Math.max(1, n));
+    }
+    return out;
+  });
+  const peak = Math.max(1e-6, ...levels.map((l) => l.reduce((a, b) => Math.max(a, b), 0)));
+  rows.forEach(([, color, r], j) => {
+    g.fillStyle = color;
+    const top = r * (H / 2), h = H / 2 - 2 * dpr;
+    for (let x = 0; x < W; x++) {
+      const v = Math.min(1, Math.sqrt(levels[j][x] / peak)) * h;
+      g.fillRect(x, top + (H / 2 - v) / 2, 1, Math.max(1, v));
+    }
+  });
+  mapImage = g.getImageData(0, 0, W, H);
+}
+function drawCursor(t) {
+  const cv = $("map");
+  if (!mapImage || !player) return;
+  const g = cv.getContext("2d");
+  g.putImageData(mapImage, 0, 0);
+  const x = Math.round((t / player.duration) * cv.width);
+  g.fillStyle = "rgba(11, 13, 20, 0.55)";
+  g.fillRect(0, 0, x, cv.height);
+  g.fillStyle = "#fff";
+  g.fillRect(x, 0, Math.max(1, Math.round(cv.width / 400)), cv.height);
+}
+$("map").addEventListener("pointerdown", (e) => {
+  if (!player) return;
+  const r = $("map").getBoundingClientRect();
+  seek(((e.clientX - r.left) / r.width) * player.duration);
+});
+window.addEventListener("resize", () => { if (player && !$("player").hidden) { drawMap(); updateTime(); } });
+
+// ---------- downloads ----------
+
+function download(kind) {
+  if (!player) return;
+  const b = player[kind];
+  const blob = toWav(Array.from({ length: b.numberOfChannels }, (_, c) => b.getChannelData(c)), b.sampleRate);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${player.name} (${kind === "voice" ? "voix" : "musique"}).wav`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+$("dl-music").addEventListener("click", () => download("music"));
+$("dl-voice").addEventListener("click", () => download("voice"));
+
+// For the automated tests.
+window.karaoke = { get player() { return player; }, get position() { return now(); }, get playing() { return !!nodes; } };
+</script>
+</body>
+</html>

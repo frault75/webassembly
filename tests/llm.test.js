@@ -64,4 +64,6 @@ test('Causette gathers the other demos: photos through the vision model, documen
   assert.ok(page.includes('data: m.image.slice(0)'), 'the engine must get a copy of the photo');
   // Translation goes through the translator's module, loaded on demand.
   assert.ok(page.includes('id="tool-translate"') && page.includes('import("../traducteur/translate.js")'));
+  // And the karaoke through the separation module.
+  assert.ok(page.includes('id="tool-karaoke"') && page.includes('import("../karaoke/separate.js")'));
 });
