@@ -211,10 +211,15 @@ impl Game {
         let want_others = [9, 9, 10, 10, 9][zone] + if self.attract { 0 } else { 0 };
         // A point out of sight, in open water.
         let a = self.rng.range(0.0, TAU);
-        let r = self.rng.range(380.0, 680.0);
+        let r = self.rng.range(260.0, 640.0);
         let x = clamp(cx + a.cos() * r, 60.0, W - 60.0);
         let y = (cy + a.sin() * r * 1.1).max(20.0);
         if self.terrain.sdf(x, y) < 40.0 {
+            return;
+        }
+        // Never right in front of the player: out of the beam, away from the sub.
+        let lamp = self.lamp_state();
+        if (lamp.on && lamp.hits(x, y)) || len(x - self.sub.x, y - self.sub.y) < 220.0 {
             return;
         }
         let sm = y / UNITS_PER_M;

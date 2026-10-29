@@ -212,6 +212,8 @@ void main() {
     // Inside, the mass of the cave keeps a dim texture.
     vec3 inner = alb * (water * 0.75 + 0.003 + vec3(0.2, 0.26, 0.28) * sun * 0.25) * absorb(m) * (0.55 + 0.45 * n1(w / 120.0));
     col = mix(inner, alb * light * absorb(m), face) * mix(1.0, 0.55, smoothstep(30.0, 120.0, depthIn));
+    // A faint cold rim keeps the walls readable in the dark.
+    col += vec3(0.05, 0.12, 0.18) * 0.1 * exp(-depthIn / 2.5) * (1.0 - sun);
     // Mineral veins glow faintly in the deep rock.
     float vein = smoothstep(0.965, 0.995, n1(w / 210.0 + 0.31)) * smoothstep(2.6, 3.4, mat);
     col += mix(vec3(0.3, 0.8, 1.0), vec3(0.8, 0.4, 1.0), smoothstep(3.4, 4.0, mat)) * vein * 0.12 * (0.7 + 0.3 * sin(t + w.x * 0.01));

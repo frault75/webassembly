@@ -87,9 +87,11 @@ impl Game {
                     let bend = (t * 0.9 + p.phase + k as f32 * 0.45).sin() * 0.09 * (1.0 + k as f32 * 0.12) + clamp(fu * 0.004, -0.15, 0.15);
                     a += bend;
                     let a = clamp(a, -1.2, 1.2);
-                    put(&mut lit, x, y, a, p.w, p.h, S::AlgueSeg, 0.0, 0.4, p.tint, 1.0, shade, 0.0);
-                    x += a.sin() * p.h * 0.92;
-                    y -= a.cos() * p.h * 0.92;
+                    // Segments grow a little wider toward the middle of the stalk and overlap.
+                    let k = 1.25 + 0.35 * ((k as f32 / p.segs.max(1) as f32) * std::f32::consts::PI).sin();
+                    put(&mut lit, x, y, a, p.w * k, p.h * 1.25, S::AlgueSeg, 0.0, 0.4, p.tint, 1.0, shade, 0.0);
+                    x += a.sin() * p.h * 1.0;
+                    y -= a.cos() * p.h * 1.0;
                 }
                 continue;
             }
@@ -136,7 +138,8 @@ impl Game {
             let tint = if s.variant == 1 { Rgb(1.0, 0.98, 0.95) } else { s.tint };
             let glow = if s.variant == 2 { 2.5 } else { 1.0 };
             let shade = if (x - self.sub.x).abs() < 320.0 && (y - self.sub.y).abs() < 320.0 { self.lamp_vis(x, y) } else { 0.0 };
-            put(&mut lit, x, y, a + wiggle, sp.w * f, sp.h, sp.sprite, 0.0, glow, tint, 1.0, shade, 0.0);
+            // Drawn a little larger than life so a school reads on a phone.
+            put(&mut lit, x, y, a + wiggle, sp.w * 1.3 * f, sp.h * 1.3, sp.sprite, 0.0, glow, tint, 1.0, shade, 0.0);
             if sp.lum != 0 && (i % 3 == 0) {
                 put(&mut add, x, y, 0.0, sp.w * 2.0, sp.w * 2.0, S::Lueur, 0.0, 0.0, hex(sp.lum), 0.12 * glow, 1.0, 0.0);
             }

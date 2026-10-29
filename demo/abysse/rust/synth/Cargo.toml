@@ -1,0 +1,23 @@
+[package]
+name = "abysse_synth"
+version = "1.0.0"
+edition = "2021"
+publish = false
+description = "Abysse: real-time underwater music and sound-effect synthesizer, compiled to WebAssembly for an AudioWorklet."
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+panic = "abort"
+codegen-units = 1
+debug = false
+strip = true
+
+[profile.dev]
+panic = "abort"

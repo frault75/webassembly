@@ -11,7 +11,7 @@ import { ZONES, SPECIES, VARIANTS, SUBS, UPGRADES, UPGRADE_COST, ITEMS, RELICS, 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const fmt = (n) => Math.floor(n).toLocaleString("fr-FR");
+const fmt = (n) => (Math.floor(n) || 0).toLocaleString("fr-FR");
 const params = new URLSearchParams(location.search);
 
 // ---------------------------------------------------------------- saving
