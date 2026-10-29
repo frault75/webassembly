@@ -924,8 +924,9 @@ function adapt(dt) {
     quality.scale = Math.max(0.75, quality.scale - 0.25);
     quality.good = 0;
     resize();
-  } else if (avg < 0.0135 && quality.scale < maxScale()) {
-    if (++quality.good >= 3) {
+  } else if (avg < 0.0175 && quality.scale < maxScale()) {
+    // A 60 Hz screen never shows its headroom: after 20 smooth seconds, try one step finer.
+    if (++quality.good >= 10) {
       quality.scale = Math.min(maxScale(), quality.scale + 0.25);
       quality.good = 0;
       resize();
