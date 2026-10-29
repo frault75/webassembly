@@ -15,8 +15,8 @@ const QUAD = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
 const FLOATS = 16; // per instance: x y angle w h frame flash glow r g b a shade depth - -
 const MAX_LIGHTS = 24;
 const MAX_WAVES = 4;
-export const VIEW_W = 420; // world units across a phone held upright
-export const VIEW_H = 640;
+export const VIEW_W = 360; // world units across a phone held upright
+export const VIEW_H = 600;
 
 const VERT_FULL = `#version 300 es
 layout(location = 0) in vec2 a_pos;
@@ -513,8 +513,8 @@ void main() {
   vec2 vv = v_uv - 0.5;
   col *= 1.0 - dot(vv, vv) * u_vignette;
   // Damage and danger: red at the edges.
-  float edge = smoothstep(0.2, 0.75, length(vv * vec2(1.0, 0.8)));
-  col = mix(col, vec3(0.6, 0.02, 0.02), edge * (u_flash * 0.55 + u_danger * (0.18 + 0.12 * sin(u_time * 5.0))));
+  float edge = smoothstep(0.32, 0.8, length(vv * vec2(1.0, 0.75)));
+  col = mix(col, vec3(0.5, 0.02, 0.03), edge * (u_flash * 0.6 + u_danger * (0.12 + 0.08 * sin(u_time * 5.0))));
   float grain = texture(u_noise, v_uv * u_canvas / 256.0 + fract(u_time * 7.3) * vec2(0.37, 0.71)).a - 0.5;
   col += grain * 0.014 * (0.25 + dot(col, vec3(0.33)));
   col *= u_fade;

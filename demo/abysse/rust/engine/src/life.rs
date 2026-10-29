@@ -202,7 +202,7 @@ impl Game {
         if self.spawn_t > 0.0 {
             return;
         }
-        self.spawn_t = 0.35;
+        self.spawn_t = 0.2;
         let m = cy / UNITS_PER_M;
         let zone = crate::terrain::zone_of(m);
         let schools = self.schools.iter().filter(|s| s.alive).count();
@@ -211,7 +211,7 @@ impl Game {
         let want_others = [9, 9, 10, 10, 9][zone] + if self.attract { 0 } else { 0 };
         // A point out of sight, in open water.
         let a = self.rng.range(0.0, TAU);
-        let r = self.rng.range(520.0, 820.0);
+        let r = self.rng.range(380.0, 680.0);
         let x = clamp(cx + a.cos() * r, 60.0, W - 60.0);
         let y = (cy + a.sin() * r * 1.1).max(20.0);
         if self.terrain.sdf(x, y) < 40.0 {

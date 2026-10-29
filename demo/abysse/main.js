@@ -72,10 +72,20 @@ function paint(canvas, name) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(icon(name, canvas.width), 0, 0);
 }
-function canvasOf(name, size) {
+function canvasOf(name, size, tint) {
   const c = document.createElement("canvas");
   c.width = c.height = size;
   paint(c, name);
+  if (tint) {
+    // School fish are drawn pale so the game can colour each school: give the portrait a colour.
+    const ctx = c.getContext("2d");
+    ctx.globalCompositeOperation = "multiply";
+    ctx.fillStyle = tint;
+    ctx.fillRect(0, 0, size, size);
+    ctx.globalCompositeOperation = "destination-in";
+    ctx.drawImage(icon(name, size), 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+  }
   return c;
 }
 
@@ -220,7 +230,7 @@ function startDive(daily = false) {
   const { array, s } = statsFor(save.sub);
   engine.init(seed, array, false);
   engine.step(0);
-  dive = { seed, daily, stats: s, scans: [], newSpecies: [], credits: 0, crystals: 0, chests: 0, relics: [], hurtAt: -1, zone: 0 };
+  dive = { seed, daily, stats: s, scans: [], newSpecies: [], credits: 0, crystals: 0, chests: 0, relics: [], hurtAt: -1, zone: 0, pickups: 0, tipT: 6 };
   mode = "plongee";
   paused = false;
   input.stick = null;
@@ -236,6 +246,24 @@ function startDive(daily = false) {
   audio.sfx("plouf");
   if (!save.vuConsigne) $("#consigne").classList.add("vu");
   if (params.has("m")) engine.teleport(Number(params.get("m")));
+}
+
+// Tips shown once each, when they matter.
+const TIPS = {
+  scan: "Gardez la créature dans le faisceau : le scan la décrit dans l'encyclopédie et rapporte des crédits.",
+  pickup: "Approchez-vous des cristaux, coquillages et coffres pour les ramasser. Ils se vendent au retour.",
+  pressure: "Votre coque supporte {r} m. Plus bas, elle se fissure : améliorez-la à l'atelier.",
+  remonter: "Maintenez le bouton Remonter pour rentrer avec tout le butin.",
+  predator: "Un prédateur vous a repéré. Éteindre la lampe et couper le moteur vous rend discret ; une fusée le distrait.",
+};
+function tip(key, vars = {}) {
+  save.tips = save.tips ?? {};
+  if (save.tips[key]) return;
+  save.tips[key] = true;
+  store();
+  let text = TIPS[key];
+  for (const [k, v] of Object.entries(vars)) text = text.replace(`{${k}}`, v);
+  announce("Conseil", "", text, "court conseil");
 }
 
 function hintSeen() {
@@ -261,6 +289,7 @@ function onEvents(ev) {
         break;
       case EV.SCAN_TICK:
         audio.sfx("scan", { pitch: 0.9 + b * 0.4, gain: 0.5, pan });
+        tip("scan");
         break;
       case EV.SCAN: {
         const sp = SPECIES[a];
@@ -286,6 +315,7 @@ function onEvents(ev) {
         audio.sfx(a >= 2 && a <= 5 ? "cristal" : "ramasse", { pan, pitch: 1 + Math.min(dive.crystals, 8) * 0.06 });
         if (a >= 2 && a <= 5) dive.crystals++;
         floatGain(`+${fmt(b)}`, x, y - 10);
+        if (dive.pickups++ === 2) tip("remonter");
         break;
       case EV.TREASURE:
         if (a === 9) {
@@ -358,6 +388,9 @@ function onEvents(ev) {
         break;
       case EV.VENT:
         audio.sfx("vent_chaud", { pan });
+        break;
+      case EV.HUNT:
+        tip("predator");
         break;
       case EV.MINED:
         audio.sfx("ramasse", { pan, pitch: 0.8 });
@@ -460,7 +493,7 @@ function endDive(state) {
     for (const s of dive.newSpecies) {
       const d = document.createElement("div");
       d.className = "d";
-      d.append(canvasOf(speciesSprite(s), 140));
+      d.append(canvasOf(speciesSprite(s), 140, SPECIES_TINT[s]));
       d.append(SPECIES[s].name);
       list.append(d);
     }
@@ -482,6 +515,7 @@ function endDive(state) {
 }
 
 // The sprite that shows a species in the codex.
+const SPECIES_TINT = { 0: "#ffc96a", 6: "#cfe6f2" };
 const SPECIES_SPRITE = ["poisson_corail", "poisson_ange", "hippocampe", "tortue", "raie", "barracuda", "sardine", "meduse_lune", "nautile", "calmar", "requin", "merou", "lanterne", "poisson_hache", "calmar_vampire", "meduse_couronne", "siphono_tete", "requin_lutin", "crevette", "baudroie", "dragon_tete", "isopode", "poulpe_dumbo", "ver_tube", "poisson_fantome", "holothurie", "meduse_geante", "leviathan_tete"];
 function speciesSprite(i) {
   return SPECIES_SPRITE[i];
@@ -588,7 +622,7 @@ function openCodex() {
       const known = save.codex[i];
       const b = document.createElement("button");
       b.className = known ? "" : "inconnu";
-      b.append(canvasOf(speciesSprite(i), 140));
+      b.append(canvasOf(speciesSprite(i), 140, SPECIES_TINT[i]));
       if (known && known.v.slice(1).some(Boolean)) b.insertAdjacentHTML("beforeend", `<span class="etoile">✦</span>`);
       b.addEventListener("click", () => openSpecies(i));
       g.append(b);
@@ -619,7 +653,7 @@ function openSpecies(i) {
   $(".val-fiche-nom").textContent = known ? s.name : "Espèce inconnue";
   const p = $("#fiche-espece .portrait");
   p.innerHTML = "";
-  const c = canvasOf(speciesSprite(i), 320);
+  const c = canvasOf(speciesSprite(i), 320, SPECIES_TINT[i]);
   if (!known) c.style.filter = "brightness(0) opacity(0.5)";
   p.append(c);
   $(".val-fiche-texte").textContent = known ? s.text : `On la trouve dans ${ZONES[s.zone].name.toLowerCase()}. Gardez-la dans le faisceau de votre lampe pour la scanner.`;
@@ -900,6 +934,13 @@ function setText(sel, v) {
 }
 function updateHud(h, dt) {
   if (mode !== "plongee") return;
+  // Contextual tips.
+  dive.tipT -= dt;
+  if (dive.tipT <= 0) {
+    dive.tipT = 1;
+    if (h[HUD.depth] > h[HUD.rating] * 0.8 && h[HUD.state] === 0) tip("pressure", { r: fmt(h[HUD.rating]) });
+    else if (h[HUD.depth] > 25 && h[HUD.state] === 0) tip("pickup");
+  }
   const depth = h[HUD.depth];
   setText(".val-prof", fmt(depth));
   setText(".val-zone", ZONES[h[HUD.zone]].name);
@@ -928,8 +969,8 @@ function updateHud(h, dt) {
   if (h[HUD.scanP] > 0.02 && h[HUD.scanSpecies] >= 0) {
     const sp = h[HUD.scanSpecies];
     const p = renderer.toScreen(h[HUD.scanX], h[HUD.scanY]);
-    scan.style.left = `${p.x}px`;
-    scan.style.top = `${p.y - 26 * p.k}px`;
+    scan.style.left = `${clamp(p.x, 60, window.innerWidth - 60)}px`;
+    scan.style.top = `${clamp(p.y - 26 * p.k, 120, window.innerHeight - 160)}px`;
     setText("#scan .nom", save.codex[sp] ? SPECIES[sp].name : "Espèce inconnue");
     $("#scan .barre i").style.transform = `scaleX(${clamp(h[HUD.scanP], 0, 1)})`;
     scan.classList.add("vu");
