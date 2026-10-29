@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#04050a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Nébula</title>
+<style>
+  @font-face { font-family: "Michroma"; src: url(polices/michroma-400.woff2) format("woff2"); font-display: swap; }
+  @font-face { font-family: "Chakra Petch"; src: url(polices/chakra-petch-500.woff2) format("woff2"); font-weight: 500; font-display: swap; }
+  @font-face { font-family: "Chakra Petch"; src: url(polices/chakra-petch-700.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+
+  :root {
+    --fond: #04050a;
+    --texte: rgba(236, 242, 255, 0.94);
+    --doux: rgba(200, 212, 240, 0.58);
+    --trait: rgba(200, 220, 255, 0.16);
+    --accent: #4de1ff;
+    --alerte: #ff4a3d;
+    --or: #ffcf6e;
+    --haut: env(safe-area-inset-top, 0px);
+    --bas: env(safe-area-inset-bottom, 0px);
+    --gauche: env(safe-area-inset-left, 0px);
+    --droite: env(safe-area-inset-right, 0px);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--fond); overflow: hidden; }
+  body {
+    color: var(--texte);
+    font: 500 15px/1.35 "Chakra Petch", system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent; touch-action: none; overscroll-behavior: none;
+    font-variant-numeric: tabular-nums;
+  }
+  canvas#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
+  .ecran { position: fixed; inset: 0; display: none; }
+  .ecran.ouvert { display: block; }
+  .petit { font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--doux); }
+
+  /* ---------- buttons: angled plates ---------- */
+  .bouton {
+    --c: var(--accent);
+    position: relative; display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    width: 100%; padding: 15px 20px 15px 22px; text-align: left;
+    font-weight: 700; font-size: 15px; letter-spacing: 0.16em; text-transform: uppercase;
+    background: linear-gradient(90deg, rgba(14, 20, 34, 0.78), rgba(14, 20, 34, 0.42));
+    clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+    transition: background 0.18s, transform 0.12s;
+  }
+  .bouton::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c); opacity: 0.85; }
+  .bouton::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--trait); clip-path: inherit; pointer-events: none; }
+  .bouton small { font-weight: 500; font-size: 11px; letter-spacing: 0.14em; color: var(--doux); }
+  .bouton.principal { background: linear-gradient(90deg, color-mix(in srgb, var(--c) 30%, transparent), rgba(14, 20, 34, 0.5)); }
+  .bouton:active { transform: scale(0.98); background: color-mix(in srgb, var(--c) 35%, rgba(14, 20, 34, 0.6)); }
+  @media (hover: hover) { .bouton:hover { background: color-mix(in srgb, var(--c) 22%, rgba(14, 20, 34, 0.6)); } }
+  .bouton[disabled] { opacity: 0.4; pointer-events: none; }
+  .fleche { width: 14px; height: 14px; border-top: 2px solid currentColor; border-right: 2px solid currentColor; transform: rotate(45deg); opacity: 0.6; flex: none; }
+
+  /* ---------- loading ---------- */
+  #chargement { display: grid; place-items: center; background: var(--fond); z-index: 50; transition: opacity 0.8s; }
+  #chargement .boite { width: min(300px, 78vw); text-align: center; }
+  #chargement .logo { font: 400 26px/1 "Michroma", sans-serif; letter-spacing: 0.5em; margin-right: -0.5em; }
+  #chargement .barre { margin: 26px 0 12px; height: 1px; background: var(--trait); position: relative; overflow: hidden; }
+  #chargement .barre i { position: absolute; inset: 0; transform-origin: left; transform: scaleX(0); background: var(--accent); box-shadow: 0 0 12px var(--accent); transition: transform 0.4s; }
+  #chargement .erreur { color: #ff9a8a; margin-top: 18px; font-size: 14px; letter-spacing: 0; text-transform: none; line-height: 1.5; }
+
+  /* ---------- title ---------- */
+  #titre .haut { position: absolute; left: 0; right: 0; top: calc(var(--haut) + 9vh); text-align: center; pointer-events: none; }
+  #titre h1 { margin: 0; font: 400 clamp(34px, 11vw, 64px)/1 "Michroma", sans-serif; letter-spacing: 0.32em; margin-right: -0.32em; text-shadow: 0 0 28px rgba(140, 200, 255, 0.35); animation: respire 6s ease-in-out infinite; }
+  #titre .sous { margin-top: 18px; display: flex; align-items: center; justify-content: center; gap: 12px; }
+  #titre .sous::before, #titre .sous::after { content: ""; width: 34px; height: 1px; background: var(--trait); }
+  #titre .menu { position: absolute; left: 50%; bottom: calc(var(--bas) + 6vh); width: min(340px, calc(100vw - 48px)); transform: translateX(-50%); display: grid; gap: 10px; }
+  #titre .record { display: flex; justify-content: space-between; padding: 0 4px 6px; }
+  #titre .record b { font-weight: 700; letter-spacing: 0.08em; color: var(--texte); }
+  @keyframes respire { 50% { text-shadow: 0 0 40px rgba(140, 200, 255, 0.55); } }
+  .entre > * { animation: monte 0.7s cubic-bezier(.2, .8, .2, 1) both; }
+  .entre > *:nth-child(2) { animation-delay: 0.06s; } .entre > *:nth-child(3) { animation-delay: 0.12s; } .entre > *:nth-child(4) { animation-delay: 0.18s; } .entre > *:nth-child(5) { animation-delay: 0.24s; }
+  @keyframes monte { from { opacity: 0; transform: translateY(18px); } }
+
+  /* ---------- HUD ---------- */
+  #hud { pointer-events: none; }
+  #hud .bandeau { position: absolute; left: calc(var(--gauche) + 14px); right: calc(var(--droite) + 14px); top: calc(var(--haut) + 10px); display: flex; align-items: flex-start; gap: 12px; }
+  #hud .score { font: 700 26px/1 "Chakra Petch", sans-serif; letter-spacing: 0.04em; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6); }
+  #hud .mult { margin-top: 5px; display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; color: var(--or); }
+  #hud .mult .jauge { width: 60px; height: 2px; background: rgba(255, 255, 255, 0.12); }
+  #hud .mult .jauge i { display: block; height: 100%; background: var(--or); transform-origin: left; }
+  #hud .droite { margin-left: auto; text-align: right; }
+  #hud .secteur { font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--doux); white-space: nowrap; }
+  #hud .avance { margin-top: 6px; width: 96px; height: 2px; margin-left: auto; background: rgba(255, 255, 255, 0.12); }
+  #hud .avance i { display: block; height: 100%; background: var(--texte); transform-origin: left; transition: transform 0.4s; }
+  #pause { pointer-events: auto; width: 40px; height: 40px; margin: -6px -8px 0 2px; display: grid; place-items: center; }
+  #pause::before { content: ""; width: 10px; height: 14px; border-left: 3px solid var(--texte); border-right: 3px solid var(--texte); opacity: 0.8; }
+
+  #hud .boss { position: absolute; left: calc(var(--gauche) + 18px); right: calc(var(--droite) + 18px); top: calc(var(--haut) + 66px); opacity: 0; transform: translateY(-8px); transition: opacity 0.5s, transform 0.5s; }
+  #hud .boss.vu { opacity: 1; transform: none; }
+  #hud .boss .nom { display: flex; justify-content: space-between; font-size: 11px; letter-spacing: 0.3em; text-transform: uppercase; margin-bottom: 6px; }
+  #hud .boss .nom span:last-child { color: var(--alerte); }
+  #hud .boss .vie { position: relative; height: 5px; background: rgba(255, 255, 255, 0.08); clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%); }
+  #hud .boss .vie i { position: absolute; inset: 0; transform-origin: left; background: linear-gradient(90deg, #ff2d55, #ff7a45); box-shadow: 0 0 10px #ff3d3d; }
+  #hud .boss .vie b { position: absolute; inset: 0; transform-origin: left; background: rgba(255, 255, 255, 0.7); transition: transform 0.6s 0.25s; }
+  #hud .boss .vie::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent calc(33.3% - 1px), var(--fond) 0 calc(33.3% + 1px), transparent 0 calc(66.6% - 1px), var(--fond) 0 calc(66.6% + 1px), transparent 0); }
+
+  #hud .bas { position: absolute; left: calc(var(--gauche) + 14px); right: calc(var(--droite) + 14px); bottom: calc(var(--bas) + 12px); display: flex; align-items: flex-end; gap: 12px; }
+  #hud .coque { display: flex; flex-direction: column; gap: 6px; }
+  #hud .cases { display: flex; gap: 4px; }
+  #hud .cases i { width: 16px; height: 8px; background: var(--texte); clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%); transition: background 0.2s, opacity 0.2s; }
+  #hud .cases i.vide { background: rgba(255, 255, 255, 0.14); }
+  #hud .cases.bouclier i { background: #7fd8ff; box-shadow: 0 0 8px #3fb8ff; height: 4px; }
+  #hud .cases.bouclier i.vide { background: rgba(127, 216, 255, 0.12); box-shadow: none; }
+  #hud.danger .cases:not(.bouclier) i:not(.vide) { background: var(--alerte); animation: clignote 0.5s steps(2) infinite; }
+  @keyframes clignote { 50% { opacity: 0.35; } }
+  #hud .niveau { display: flex; align-items: center; gap: 8px; font-size: 11px; letter-spacing: 0.2em; color: var(--doux); }
+  #hud .niveau b { color: var(--texte); font-size: 13px; letter-spacing: 0.06em; }
+  #hud .xp { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255, 255, 255, 0.07); }
+  #hud .xp i { display: block; height: 100%; background: var(--accent); box-shadow: 0 0 8px var(--accent); transform-origin: left; transition: transform 0.25s; }
+  #hud .actions { margin-left: auto; display: flex; gap: 12px; align-items: flex-end; pointer-events: auto; }
+  .rond { position: relative; width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center; background: rgba(10, 14, 26, 0.45); border: 1px solid var(--trait); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); transition: transform 0.12s, border-color 0.2s, opacity 0.3s; }
+  .rond:active { transform: scale(0.92); }
+  .rond canvas { width: 34px; height: 34px; }
+  .rond .compte { position: absolute; right: -2px; bottom: -2px; min-width: 22px; height: 22px; border-radius: 11px; background: var(--fond); border: 1px solid var(--trait); font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+  .rond.vide { opacity: 0.35; }
+  #surcharge { --p: 0; width: 54px; height: 54px; }
+  #surcharge::before { content: ""; position: absolute; inset: -3px; border-radius: 50%; background: conic-gradient(var(--or) calc(var(--p) * 1turn), transparent 0); -webkit-mask: radial-gradient(circle, transparent 29px, #000 30px); mask: radial-gradient(circle, transparent 29px, #000 30px); }
+  #surcharge.prete { border-color: var(--or); box-shadow: 0 0 22px rgba(255, 207, 110, 0.55); animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 34px rgba(255, 207, 110, 0.9); } }
+
+  /* banners */
+  #annonces { position: fixed; inset: 0; pointer-events: none; display: grid; place-items: center; }
+  .annonce { position: absolute; top: 34%; left: 0; right: 0; text-align: center; animation: annonce 3.2s cubic-bezier(.2, .8, .2, 1) both; }
+  .annonce .l1 { font-size: 11px; letter-spacing: 0.5em; color: var(--doux); text-transform: uppercase; }
+  .annonce .l2 { margin: 12px 0; font: 400 clamp(22px, 7vw, 40px)/1.1 "Michroma", sans-serif; letter-spacing: 0.2em; text-transform: uppercase; text-shadow: 0 0 24px rgba(140, 200, 255, 0.4); }
+  .annonce .l3 { font-size: 13px; letter-spacing: 0.14em; color: var(--doux); }
+  .annonce::before, .annonce::after { content: ""; display: block; height: 1px; width: 0; margin: 0 auto; background: linear-gradient(90deg, transparent, var(--texte), transparent); animation: trait 3.2s cubic-bezier(.2, .8, .2, 1) both; }
+  .annonce::before { margin-bottom: 18px; } .annonce::after { margin-top: 18px; }
+  @keyframes annonce { 0% { opacity: 0; letter-spacing: 0.6em; filter: blur(6px); } 15% { opacity: 1; filter: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
+  @keyframes trait { 0% { width: 0; } 30% { width: min(280px, 70vw); } 85% { width: min(280px, 70vw); opacity: 1; } 100% { opacity: 0; } }
+  .annonce.alerte { top: 28%; }
+  .annonce.alerte .l2 { color: #ffd9d4; text-shadow: 0 0 30px var(--alerte); }
+  .annonce.alerte .rayures { height: 16px; margin: 0 -10vw; background: repeating-linear-gradient(-45deg, rgba(255, 74, 61, 0.85) 0 12px, transparent 12px 24px); animation: defile 0.6s linear infinite; opacity: 0.8; }
+  @keyframes defile { to { background-position: 34px 0; } }
+  .annonce.court { animation-duration: 1.8s; } .annonce.court::before, .annonce.court::after { animation-duration: 1.8s; }
+  .bulle { position: absolute; font-weight: 700; font-size: 18px; color: var(--or); text-shadow: 0 0 12px rgba(255, 180, 60, 0.8); animation: bulle 0.9s ease-out both; transform: translate(-50%, -50%); }
+  @keyframes bulle { from { opacity: 0; transform: translate(-50%, -20%) scale(0.6); } 20% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); } to { opacity: 0; transform: translate(-50%, -160%) scale(1); } }
+  #voile { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 50%, rgba(255, 40, 30, 0.5)); opacity: 0; transition: opacity 0.4s; }
+
+  /* ---------- panels (pause, choice, results, hangar, settings) ---------- */
+  .panneau { background: rgba(3, 5, 12, 0.55); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); overflow-y: auto; touch-action: pan-y; }
+  .panneau .col { width: min(400px, calc(100vw - 40px)); margin: 0 auto; padding: calc(var(--haut) + 7vh) 0 calc(var(--bas) + 28px); }
+  .panneau h2 { margin: 6px 0 22px; font: 400 clamp(20px, 6.4vw, 28px)/1.15 "Michroma", sans-serif; letter-spacing: 0.16em; text-transform: uppercase; }
+  .panneau .actions { display: grid; gap: 10px; margin-top: 22px; }
+
+  #choix .col { padding-top: calc(var(--haut) + 5vh); }
+  .cartes { display: grid; gap: 12px; }
+  .carte {
+    --c: #9fd8ff;
+    position: relative; display: grid; grid-template-columns: 72px 1fr; gap: 14px; align-items: center; width: 100%; padding: 16px 16px 16px 14px; text-align: left;
+    background: linear-gradient(100deg, color-mix(in srgb, var(--c) 16%, rgba(10, 14, 26, 0.85)), rgba(10, 14, 26, 0.72) 60%);
+    clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px));
+    animation: carte 0.55s cubic-bezier(.2, .8, .2, 1) both;
+    transition: transform 0.15s;
+  }
+  .carte::after { content: ""; position: absolute; inset: 0; border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); clip-path: inherit; pointer-events: none; }
+  .carte:nth-child(2) { animation-delay: 0.08s; } .carte:nth-child(3) { animation-delay: 0.16s; }
+  .carte:active { transform: scale(0.98); }
+  .carte.r1 { --c: #b98bff; } .carte.r2 { --c: #ffcf6e; }
+  .carte .icone { width: 72px; height: 72px; display: grid; place-items: center; background: radial-gradient(circle, color-mix(in srgb, var(--c) 28%, transparent), transparent 70%); }
+  .carte .icone canvas { width: 56px; height: 56px; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--c) 70%, transparent)); }
+  .carte .rarete { font-size: 10px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--c); }
+  .carte .nom { font-weight: 700; font-size: 18px; letter-spacing: 0.08em; text-transform: uppercase; margin: 2px 0 4px; }
+  .carte .desc { font-size: 14px; color: var(--doux); line-height: 1.4; }
+  .carte .pips { display: flex; gap: 4px; margin-top: 8px; }
+  .carte .pips i { width: 12px; height: 3px; background: rgba(255, 255, 255, 0.16); }
+  .carte .pips i.pris { background: var(--texte); }
+  .carte .pips i.nouveau { background: var(--c); box-shadow: 0 0 8px var(--c); animation: clignote 0.8s steps(2) infinite; }
+  .carte.choisie { animation: choisie 0.45s ease-out both; }
+  .carte.ecartee { animation: ecartee 0.3s ease-in both; }
+  @keyframes carte { from { opacity: 0; transform: translateX(40px); } }
+  @keyframes choisie { 40% { transform: scale(1.04); filter: brightness(1.8); } to { opacity: 0; transform: scale(1.02); } }
+  @keyframes ecartee { to { opacity: 0; transform: translateX(-30px); } }
+
+  .chiffres { display: grid; grid-template-columns: 1fr auto; gap: 0; margin: 4px 0 6px; }
+  .chiffres div { padding: 11px 2px; border-bottom: 1px solid var(--trait); }
+  .chiffres div:nth-child(odd) { color: var(--doux); font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; }
+  .chiffres div:nth-child(even) { text-align: right; font-weight: 700; }
+  .gros { font: 700 44px/1 "Chakra Petch", sans-serif; letter-spacing: 0.02em; margin: 2px 0 6px; }
+  .record-neuf { color: var(--or); font-size: 12px; letter-spacing: 0.3em; text-transform: uppercase; animation: clignote 0.8s steps(2) 6; }
+  .gain { display: flex; align-items: center; gap: 10px; margin-top: 16px; font-weight: 700; color: #9fe9ff; }
+  .gain canvas { width: 22px; height: 22px; }
+
+  /* hangar */
+  .vaisseaux { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px; }
+  .vaisseaux button { position: relative; aspect-ratio: 1 / 1.15; display: grid; place-items: center; background: rgba(12, 18, 32, 0.6); clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px)); }
+  .vaisseaux button::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--trait); clip-path: inherit; }
+  .vaisseaux button.actif::after { border-color: var(--c); box-shadow: inset 0 0 18px color-mix(in srgb, var(--c) 40%, transparent); }
+  .vaisseaux button canvas { width: 70%; height: 70%; }
+  .vaisseaux button.verrou canvas { filter: brightness(0.15) saturate(0); }
+  .vaisseaux button .cadenas { position: absolute; bottom: 6px; font-size: 11px; letter-spacing: 0.06em; color: var(--doux); display: flex; align-items: center; gap: 4px; }
+  .fiche { position: relative; padding: 18px; background: rgba(10, 14, 26, 0.6); clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%); }
+  .fiche .apercu { float: right; width: 110px; height: 110px; margin: -6px -6px 6px 10px; }
+  .fiche .role { font-size: 11px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--c); }
+  .fiche .nom { font: 400 24px/1.2 "Michroma", sans-serif; letter-spacing: 0.12em; text-transform: uppercase; margin: 6px 0 10px; }
+  .fiche p { margin: 0 0 14px; color: var(--doux); font-size: 14px; line-height: 1.5; }
+  .stats { clear: both; display: grid; gap: 8px; }
+  .stats div { display: grid; grid-template-columns: 82px 1fr; align-items: center; font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--doux); }
+  .stats .seg { display: flex; gap: 3px; } .stats .seg i { flex: 1; height: 4px; background: rgba(255, 255, 255, 0.1); } .stats .seg i.plein { background: var(--c); }
+  .solde { display: flex; align-items: center; justify-content: space-between; margin: -10px 0 18px; color: #9fe9ff; font-weight: 700; }
+  .solde canvas { width: 20px; height: 20px; vertical-align: -4px; margin-right: 6px; }
+
+  /* settings */
+  .reglage { display: grid; gap: 8px; padding: 14px 0; border-bottom: 1px solid var(--trait); }
+  .reglage label { display: flex; justify-content: space-between; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--doux); }
+  .reglage input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; background: transparent; touch-action: pan-x; }
+  .reglage input[type=range]::-webkit-slider-runnable-track { height: 2px; background: var(--trait); }
+  .reglage input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -8px; background: var(--texte); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+  .reglage input[type=range]::-moz-range-track { height: 2px; background: var(--trait); }
+  .reglage input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 0; background: var(--texte); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+  .choixs { display: flex; gap: 6px; }
+  .choixs button { flex: 1; padding: 10px 0; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; border: 1px solid var(--trait); color: var(--doux); }
+  .choixs button.actif { color: var(--texte); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .aide { margin-top: 18px; font-size: 13px; color: var(--doux); line-height: 1.6; }
+  .aide b { color: var(--texte); font-weight: 700; }
+
+  /* first touch hint */
+  #consigne { position: fixed; left: 0; right: 0; bottom: calc(var(--bas) + 110px); text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.6s; }
+  #consigne.vu { opacity: 1; }
+  #consigne .doigt { width: 46px; height: 46px; margin: 0 auto 12px; border: 1px solid var(--texte); border-radius: 50%; animation: glisse 2.4s ease-in-out infinite; }
+  @keyframes glisse { 0%, 100% { transform: translateX(-46px); } 50% { transform: translateX(46px); } }
+  #rotation { display: none; }
+  .retour-haut { position: absolute; left: calc(var(--gauche) + 10px); top: calc(var(--haut) + 10px); width: 44px; height: 44px; display: grid; place-items: center; }
+  .retour-haut::before { content: ""; width: 12px; height: 12px; border-left: 2px solid var(--texte); border-bottom: 2px solid var(--texte); transform: translateX(3px) rotate(45deg); }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<section id="chargement" class="ecran ouvert">
+  <div class="boite">
+    <div class="logo">NÉBULA</div>
+    <div class="barre"><i></i></div>
+    <div class="petit etape">Initialisation</div>
+    <div class="erreur" hidden></div>
+  </div>
+</section>
+
+<section id="titre" class="ecran">
+  <div class="haut">
+    <h1>NÉBULA</h1>
+    <div class="sous petit">Shoot'em up · WebAssembly</div>
+  </div>
+  <div class="menu entre">
+    <div class="record petit"><span>Record</span><b class="val-record">0</b></div>
+    <button class="bouton principal" data-action="jouer"><span>Décoller</span><small class="val-vaisseau">Éclair</small></button>
+    <button class="bouton" data-action="jour" style="--c: var(--or)"><span>Défi du jour</span><small class="val-jour"></small></button>
+    <button class="bouton" data-action="hangar" style="--c: #b98bff"><span>Hangar</span><small class="val-cristaux"></small></button>
+    <button class="bouton" data-action="reglages" style="--c: rgba(255,255,255,0.5)"><span>Réglages</span><span class="fleche"></span></button>
+  </div>
+</section>
+
+<section id="hud" class="ecran">
+  <div class="bandeau">
+    <div>
+      <div class="score">0</div>
+      <div class="mult"><span class="val-mult">×1</span><span class="jauge"><i></i></span></div>
+    </div>
+    <div class="droite">
+      <div class="secteur">Secteur 1</div>
+      <div class="avance"><i></i></div>
+    </div>
+    <button id="pause" aria-label="Pause"></button>
+  </div>
+  <div class="boss">
+    <div class="nom"><span class="val-boss"></span><span class="val-phase"></span></div>
+    <div class="vie"><b></b><i></i></div>
+  </div>
+  <div class="bas">
+    <div class="coque">
+      <div class="niveau">NIV <b class="val-niveau">1</b></div>
+      <div class="cases bouclier"></div>
+      <div class="cases vie"></div>
+    </div>
+    <div class="actions">
+      <button id="surcharge" class="rond" aria-label="Surcharge"><canvas width="68" height="68"></canvas></button>
+      <button id="bombe" class="rond" aria-label="Bombe"><canvas width="68" height="68"></canvas><span class="compte">2</span></button>
+    </div>
+  </div>
+  <div class="xp"><i></i></div>
+</section>
+<div id="voile"></div>
+<div id="annonces"></div>
+<div id="consigne"><div class="doigt"></div><div class="petit">Glissez n'importe où pour piloter</div></div>
+
+<section id="choix" class="ecran panneau">
+  <div class="col">
+    <div class="petit">Niveau <span class="val-niveau-choix">2</span> · Choisissez un module</div>
+    <h2>Amélioration</h2>
+    <div class="cartes"></div>
+  </div>
+</section>
+
+<section id="menu-pause" class="ecran panneau">
+  <div class="col entre">
+    <div class="petit val-pause-secteur">Secteur 1</div>
+    <h2>Pause</h2>
+    <div class="modules petit" style="margin-bottom: 8px">Modules</div>
+    <div class="liste-modules" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"></div>
+    <div class="actions">
+      <button class="bouton principal" data-action="reprendre"><span>Reprendre</span><span class="fleche"></span></button>
+      <button class="bouton" data-action="reglages" style="--c: rgba(255,255,255,0.5)"><span>Réglages</span><span class="fleche"></span></button>
+      <button class="bouton" data-action="abandonner" style="--c: var(--alerte)"><span>Abandonner</span><span class="fleche"></span></button>
+    </div>
+  </div>
+</section>
+
+<section id="bilan" class="ecran panneau">
+  <div class="col entre">
+    <div class="petit val-bilan-secteur">Secteur 1 · La Ceinture</div>
+    <h2>Secteur nettoyé</h2>
+    <div class="chiffres val-bilan-chiffres"></div>
+    <div class="petit" style="margin-top: 18px">Récompense · choisissez</div>
+    <div class="cartes val-bilan-cartes" style="margin-top: 10px"></div>
+  </div>
+</section>
+
+<section id="fin" class="ecran panneau">
+  <div class="col entre">
+    <div class="petit val-fin-titre">Vaisseau détruit</div>
+    <h2 class="val-fin-lieu">La Ceinture</h2>
+    <div class="petit">Score</div>
+    <div class="gros val-fin-score">0</div>
+    <div class="record-neuf" hidden>Nouveau record</div>
+    <div class="chiffres val-fin-chiffres" style="margin-top: 14px"></div>
+    <div class="gain"><canvas width="44" height="44"></canvas><span class="val-fin-gain"></span></div>
+    <div class="actions">
+      <button class="bouton principal" data-action="rejouer"><span>Rejouer</span><span class="fleche"></span></button>
+      <button class="bouton" data-action="hangar" style="--c: #b98bff"><span>Hangar</span><span class="fleche"></span></button>
+      <button class="bouton" data-action="accueil" style="--c: rgba(255,255,255,0.5)"><span>Accueil</span><span class="fleche"></span></button>
+    </div>
+  </div>
+</section>
+
+<section id="hangar" class="ecran panneau">
+  <button class="retour-haut" data-action="accueil" aria-label="Retour"></button>
+  <div class="col">
+    <div class="petit">Choisissez votre vaisseau</div>
+    <h2>Hangar</h2>
+    <div class="solde"><span class="petit">Cristaux</span><span><canvas width="40" height="40"></canvas><span class="val-solde">0</span></span></div>
+    <div class="vaisseaux"></div>
+    <div class="fiche"></div>
+    <div class="actions"><button class="bouton principal val-hangar-action" data-action="hangar-ok"><span>Piloter</span><span class="fleche"></span></button></div>
+  </div>
+</section>
+
+<section id="reglages" class="ecran panneau">
+  <button class="retour-haut" data-action="fermer-reglages" aria-label="Retour"></button>
+  <div class="col">
+    <div class="petit">Options</div>
+    <h2>Réglages</h2>
+    <div class="reglage"><label>Musique <span class="val-musique"></span></label><input type="range" min="0" max="100" step="5" data-reglage="musique"></div>
+    <div class="reglage"><label>Effets <span class="val-effets"></span></label><input type="range" min="0" max="100" step="5" data-reglage="effets"></div>
+    <div class="reglage"><label>Sensibilité <span class="val-sensibilite"></span></label><input type="range" min="60" max="200" step="10" data-reglage="sensibilite"></div>
+    <div class="reglage"><label>Qualité</label><div class="choixs" data-reglage="qualite"><button data-v="auto">Auto</button><button data-v="haute">Haute</button><button data-v="eco">Éco</button></div></div>
+    <div class="aide">
+      <b>Tactile</b> : glissez n'importe où, le vaisseau suit le mouvement de votre doigt. Il tire tout seul. Deux doigts : bombe.<br>
+      <b>Clavier</b> : flèches ou ZQSD, <b>Espace</b> bombe, <b>Maj</b> surcharge, <b>Échap</b> pause.<br>
+      <b>Manette</b> : stick gauche, <b>A</b> bombe, <b>B</b> surcharge.
+    </div>
+    <div class="actions"><button class="bouton principal" data-action="fermer-reglages"><span>Retour</span><span class="fleche"></span></button></div>
+  </div>
+</section>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>

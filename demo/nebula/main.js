@@ -1,0 +1,1018 @@
+// Nébula: the page around the engine. Screens, HUD, input (touch, keyboard,
+// gamepad), upgrades, the hangar, saving, and the bridge from the engine's
+// events to the music and sounds.
+
+import { loadEngine, EV, HUD } from "./engine.js";
+import { Renderer, normalsFromRelief } from "./render.js";
+import { buildAtlas, frameToCanvas } from "./atlas.js";
+import { SHIPS, SECTORS, BOSSES, UPGRADES, RARITY, UP } from "./data.js";
+
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const fmt = (n) => Math.floor(n).toLocaleString("fr-FR");
+const ROMAN = ["I", "II", "III", "IV", "V"];
+const params = new URLSearchParams(location.search);
+
+// ---------------------------------------------------------------- saving
+
+const SAVE_KEY = "nebula.v1";
+const DEFAULTS = { credits: 0, best: 0, ship: 0, unlocked: [true, false, false, false], musique: 70, effets: 85, sensibilite: 120, qualite: "auto", jour: { date: "", best: 0 }, parties: 0, vuConsigne: false, record: { secteur: 0 } };
+const save = (() => {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SAVE_KEY) || "{}") };
+  } catch {
+    return { ...DEFAULTS };
+  }
+})();
+function store() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+  } catch {}
+}
+
+// ---------------------------------------------------------------- audio (optional: the game runs silent without it)
+
+const silence = { unlock: async () => {}, setVolumes() {}, music() {}, intensity() {}, danger() {}, slowmo() {}, sfx() {}, stop() {}, suspend() {}, resume() {} };
+let audio = silence;
+function unlockAudio() {
+  audio.unlock().then(() => audio.setVolumes({ music: save.musique / 100, sfx: save.effets / 100 })).catch(() => {});
+}
+for (const type of ["pointerup", "touchend", "click", "keydown"]) window.addEventListener(type, unlockAudio, { passive: true });
+
+// ---------------------------------------------------------------- state
+
+let engine, renderer, atlas;
+const icons = new Map();
+let mode = "boot"; // titre, jeu, fin, hangar
+let paused = false;
+let choosing = null; // { level } while the upgrade cards are up
+let run = null;
+let timeScale = 1;
+let timeTarget = 1;
+let ending = 0; // seconds since the run ended (death)
+let clearedAt = -1;
+const input = { mode: 0, tx: 180, ty: 560, dx: 0, dy: 0, buttons: 0, lead: -1, pointers: new Map(), keys: new Set(), pad: false, padPrev: [] };
+
+function icon(name, size) {
+  const key = `${name}:${size}`;
+  if (!icons.has(key)) {
+    let c;
+    try {
+      c = frameToCanvas(atlas, name, size);
+    } catch {
+      c = document.createElement("canvas");
+      c.width = c.height = size;
+    }
+    icons.set(key, c);
+  }
+  return icons.get(key);
+}
+function paint(canvas, name) {
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(icon(name, canvas.width), 0, 0);
+}
+
+// ---------------------------------------------------------------- screens
+
+function show(...ids) {
+  for (const s of $$(".ecran")) if (s.id !== "chargement") s.classList.toggle("ouvert", ids.includes(s.id));
+}
+function shown(id) {
+  return $(`#${id}`).classList.contains("ouvert");
+}
+
+function announce(l1, l2, l3 = "", cls = "") {
+  const box = $("#annonces");
+  const d = document.createElement("div");
+  d.className = `annonce ${cls}`;
+  d.innerHTML = `${cls.includes("alerte") ? '<div class="rayures"></div>' : ""}<div class="l1"></div><div class="l2"></div><div class="l3"></div>${cls.includes("alerte") ? '<div class="rayures"></div>' : ""}`;
+  $(".l1", d).textContent = l1;
+  $(".l2", d).textContent = l2;
+  $(".l3", d).textContent = l3;
+  for (const old of $$(".annonce", box)) old.remove();
+  box.append(d);
+  d.addEventListener("animationend", (e) => e.target === d && d.remove());
+}
+
+function pop(text, x, y) {
+  const box = $("#annonces");
+  if ($$(".bulle", box).length > 4) return;
+  const f = renderer.field;
+  const d = document.createElement("div");
+  d.className = "bulle";
+  d.textContent = text;
+  d.style.left = `${f.x + x * f.k}px`;
+  d.style.top = `${f.y + y * f.k}px`;
+  box.append(d);
+  d.addEventListener("animationend", () => d.remove());
+}
+
+function sectorLabel(sector, loop) {
+  return `Secteur ${sector + 1}${loop ? ` · Boucle ${loop + 1}` : ""}`;
+}
+
+// ---------------------------------------------------------------- title
+
+function seedNow() {
+  return (Math.random() * 4294967296) >>> 0 || 1;
+}
+function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function dailySeed() {
+  let h = 2166136261;
+  for (const c of `nebula:${today()}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+
+function toTitle() {
+  mode = "titre";
+  paused = false;
+  choosing = null;
+  run = null;
+  setTimeScale(1, true);
+  const sector = params.has("secteur") ? Number(params.get("secteur")) % 5 : Math.floor(Math.random() * 5);
+  engine.init(seedNow(), save.ship, sector, true);
+  engine.step(0);
+  $(".val-record").textContent = fmt(save.best);
+  $(".val-vaisseau").textContent = SHIPS[save.ship].name;
+  $(".val-cristaux").textContent = `${fmt(save.credits)} cristaux`;
+  $(".val-jour").textContent = save.jour.date === today() && save.jour.best ? `Record ${fmt(save.jour.best)}` : new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+  document.documentElement.style.setProperty("--accent", SHIPS[save.ship].color);
+  show("titre");
+  audio.music("titre", { seed: 7 });
+  audio.danger(false);
+  audio.slowmo(false);
+}
+
+// ---------------------------------------------------------------- a run
+
+function startRun(daily = false) {
+  const seed = daily ? dailySeed() : seedNow();
+  run = { seed, daily, ship: save.ship, sector: 0, loop: 0, cleared: 0, taken: [], rng: mulberry(seed ^ 0x5bd1e995) };
+  engine.init(seed, run.ship, 0, false);
+  engine.step(0);
+  const h = engine.hud();
+  input.tx = h[HUD.x];
+  input.ty = h[HUD.y];
+  input.mode = 0;
+  input.lead = -1;
+  input.pointers.clear();
+  mode = "jeu";
+  paused = false;
+  choosing = null;
+  ending = 0;
+  clearedAt = -1;
+  setTimeScale(1, true);
+  lastHud.maxHull = lastHud.maxShield = -1;
+  document.documentElement.style.setProperty("--accent", SHIPS[run.ship].color);
+  show("hud");
+  $("#hud .boss").classList.remove("vu");
+  announce(daily ? `Défi du jour · ${sectorLabel(0, 0)}` : sectorLabel(0, 0), SECTORS[0].name, SECTORS[0].place);
+  audio.music("secteur", { sector: 0, seed: seed & 0xffff });
+  audio.sfx("secteur");
+  if (!save.vuConsigne) {
+    $("#consigne").classList.add("vu");
+  }
+}
+
+function mulberry(a) {
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function setTimeScale(x, now = false) {
+  timeTarget = x;
+  if (now) {
+    timeScale = x;
+    engine.timeScale(x);
+  }
+}
+
+// The upgrade cards: three distinct modules, weighted by rarity, leaning on what the ship already carries.
+function offer(n, minRarity = 0) {
+  const h = engine.hud();
+  const pool = [];
+  for (let id = 0; id < UPGRADES.length; id++) {
+    const lv = engine.level(id);
+    if (lv >= engine.max(id)) continue;
+    if (id === UP.PLASMA && run.ship === 3) continue;
+    if (id === UP.REPARATION && h[HUD.hull] >= h[HUD.maxHull]) continue;
+    const u = UPGRADES[id];
+    let w = [1, 0.6, 0.3][u.rarity];
+    if (lv > 0) w *= 1.6;
+    if (id === UP.REPARATION) w *= h[HUD.hull] <= 2 ? 3 : 0.6;
+    if (u.rarity < minRarity) w *= 0.1;
+    pool.push({ id, w });
+  }
+  const out = [];
+  while (out.length < n && pool.length) {
+    let total = pool.reduce((s, p) => s + p.w, 0);
+    let r = run.rng() * total;
+    let i = 0;
+    while (i < pool.length - 1 && (r -= pool[i].w) > 0) i++;
+    out.push(pool[i].id);
+    pool.splice(i, 1);
+  }
+  return out;
+}
+
+function card(id, onPick) {
+  const u = UPGRADES[id];
+  const lv = engine.level(id);
+  const max = engine.max(id);
+  const b = document.createElement("button");
+  b.className = `carte r${u.rarity}`;
+  const c = document.createElement("canvas");
+  c.width = c.height = 112;
+  paint(c, u.icon);
+  b.innerHTML = `<div class="icone"></div><div><div class="rarete"></div><div class="nom"></div><div class="desc"></div><div class="pips"></div></div>`;
+  $(".icone", b).append(c);
+  $(".rarete", b).textContent = lv > 0 && max < 50 ? `${RARITY[u.rarity]} · niveau ${lv + 1}` : RARITY[u.rarity];
+  $(".nom", b).textContent = u.name;
+  $(".desc", b).textContent = u.text(lv + 1);
+  if (max < 50) $(".pips", b).innerHTML = Array.from({ length: max }, (_, i) => `<i class="${i < lv ? "pris" : i === lv ? "nouveau" : ""}"></i>`).join("");
+  b.addEventListener("click", () => onPick(id, b));
+  return b;
+}
+
+function openChoice(level) {
+  choosing = { level };
+  setTimeScale(0.04);
+  audio.slowmo(true);
+  audio.sfx("niveau");
+  $(".val-niveau-choix").textContent = level;
+  const box = $("#choix .cartes");
+  box.innerHTML = "";
+  const ids = offer(3, level % 5 === 0 ? 1 : 0);
+  if (!ids.length) return closeChoice();
+  for (const id of ids) box.append(card(id, pick));
+  show("hud", "choix");
+}
+
+function pick(id, el) {
+  if (!choosing) return;
+  engine.upgrade(id);
+  run.taken.push(id);
+  audio.sfx("amelioration");
+  for (const c of $$("#choix .carte")) c.classList.add(c === el ? "choisie" : "ecartee");
+  choosing = { ...choosing, closing: true };
+  setTimeout(closeChoice, 380);
+}
+
+function closeChoice() {
+  choosing = null;
+  show("hud");
+  setTimeScale(1);
+  audio.slowmo(false);
+  // Several levels gained at once: the next one comes with the next step's events.
+}
+
+function openCleared() {
+  const h = engine.hud();
+  const s = h[HUD.sector];
+  $(".val-bilan-secteur").textContent = `${sectorLabel(s, h[HUD.loop])} · ${SECTORS[s].name}`;
+  $(".val-bilan-chiffres").innerHTML = rows([
+    ["Score", fmt(h[HUD.score])],
+    ["Destructions", fmt(h[HUD.kills])],
+    ["Frôlements", fmt(h[HUD.grazes])],
+    ["Cristaux", fmt(h[HUD.credits])],
+  ]);
+  const box = $(".val-bilan-cartes");
+  box.innerHTML = "";
+  for (const id of offer(3, 1)) {
+    box.append(
+      card(id, (pid, el) => {
+        engine.upgrade(pid);
+        run.taken.push(pid);
+        audio.sfx("amelioration");
+        for (const c of $$(".carte", box)) c.classList.add(c === el ? "choisie" : "ecartee");
+        setTimeout(nextSector, 420);
+      }),
+    );
+  }
+  if (!box.children.length) {
+    const b = document.createElement("button");
+    b.className = "bouton principal";
+    b.innerHTML = "<span>Continuer</span><span class='fleche'></span>";
+    b.onclick = nextSector;
+    box.append(b);
+  }
+  show("hud", "bilan");
+}
+
+function nextSector() {
+  engine.nextSector();
+  engine.step(0);
+  const h = engine.hud();
+  run.cleared++;
+  clearedAt = -1;
+  const s = h[HUD.sector];
+  show("hud");
+  $("#hud .boss").classList.remove("vu");
+  announce(sectorLabel(s, h[HUD.loop]), SECTORS[s].name, SECTORS[s].place);
+  audio.music("secteur", { sector: s, seed: (run.seed + run.cleared) & 0xffff });
+  audio.sfx("secteur");
+}
+
+function rows(list) {
+  return list.map(([a, b]) => `<div>${a}</div><div>${b}</div>`).join("");
+}
+
+function endRun(abandon = false) {
+  if (mode !== "jeu") return;
+  const h = engine.hud();
+  mode = "fin";
+  paused = false;
+  choosing = null;
+  setTimeScale(1, true);
+  const score = Math.floor(h[HUD.score]);
+  // Crystals picked up, plus a bounty for the score and the sectors cleared.
+  const gain = Math.floor(h[HUD.credits] + h[HUD.score] / 5000 + 25 * run.cleared);
+  const record = score > save.best;
+  save.best = Math.max(save.best, score);
+  save.credits += gain;
+  save.parties++;
+  save.record.secteur = Math.max(save.record.secteur, h[HUD.sector] + 5 * h[HUD.loop]);
+  if (run.daily) {
+    if (save.jour.date !== today()) save.jour = { date: today(), best: 0 };
+    save.jour.best = Math.max(save.jour.best, score);
+  }
+  store();
+  const s = h[HUD.sector];
+  const t = Math.floor(h[HUD.time]);
+  $(".val-fin-titre").textContent = abandon ? "Mission abandonnée" : run.daily ? "Défi du jour · vaisseau détruit" : "Vaisseau détruit";
+  $(".val-fin-lieu").textContent = SECTORS[s].name;
+  $(".val-fin-score").textContent = fmt(score);
+  $(".record-neuf").hidden = !record || score === 0;
+  $(".val-fin-chiffres").innerHTML = rows([
+    ["Atteint", sectorLabel(s, h[HUD.loop])],
+    ["Durée", `${Math.floor(t / 60)} min ${String(t % 60).padStart(2, "0")}`],
+    ["Niveau", h[HUD.level]],
+    ["Destructions", fmt(h[HUD.kills])],
+    ["Frôlements", fmt(h[HUD.grazes])],
+  ]);
+  $(".val-fin-gain").textContent = `+${fmt(gain)} cristaux · ${fmt(save.credits)} au total`;
+  paint($("#fin .gain canvas"), "cristal");
+  show("fin");
+  $("#consigne").classList.remove("vu");
+  audio.danger(false);
+  audio.slowmo(false);
+  if (abandon) audio.music("defaite", { seed: 3 });
+}
+
+// ---------------------------------------------------------------- pause, settings, hangar
+
+function setPause(on) {
+  if (mode !== "jeu" || choosing || shown("bilan")) return;
+  paused = on;
+  if (on) {
+    const h = engine.hud();
+    $(".val-pause-secteur").textContent = `${sectorLabel(h[HUD.sector], h[HUD.loop])} · ${SECTORS[h[HUD.sector]].name}`;
+    const list = $(".liste-modules");
+    list.innerHTML = "";
+    const counts = new Map();
+    for (const id of run.taken) counts.set(id, engine.level(id));
+    for (const [id, lv] of counts) {
+      const c = document.createElement("canvas");
+      c.width = c.height = 72;
+      c.style.cssText = "width:36px;height:36px";
+      c.title = `${UPGRADES[id].name} ${lv}`;
+      paint(c, UPGRADES[id].icon);
+      list.append(c);
+    }
+    $(".modules").hidden = !counts.size;
+    show("hud", "menu-pause");
+    audio.suspend();
+  } else {
+    show("hud");
+    audio.resume();
+  }
+}
+
+let settingsBack = null;
+function openSettings(back) {
+  settingsBack = back;
+  for (const r of $$("[data-reglage]")) {
+    const k = r.dataset.reglage;
+    if (r.tagName === "INPUT") {
+      r.value = save[k];
+      $(`.val-${k}`).textContent = k === "sensibilite" ? `${(save[k] / 100).toFixed(1)}×` : `${save[k]} %`;
+    } else for (const b of $$("button", r)) b.classList.toggle("actif", b.dataset.v === save[k]);
+  }
+  show(...(back === "pause" ? ["hud", "reglages"] : ["reglages"]));
+}
+for (const r of $$("input[data-reglage]")) {
+  r.addEventListener("input", () => {
+    const k = r.dataset.reglage;
+    save[k] = Number(r.value);
+    $(`.val-${k}`).textContent = k === "sensibilite" ? `${(save[k] / 100).toFixed(1)}×` : `${save[k]} %`;
+    audio.setVolumes({ music: save.musique / 100, sfx: save.effets / 100 });
+    if (k === "effets") audio.sfx("survol");
+    store();
+  });
+}
+for (const b of $$("[data-reglage=qualite] button")) {
+  b.addEventListener("click", () => {
+    save.qualite = b.dataset.v;
+    store();
+    for (const o of $$("[data-reglage=qualite] button")) o.classList.toggle("actif", o === b);
+    renderer.noGas = params.has("sansgaz");
+    quality.scale = maxScale();
+    resize();
+  });
+}
+
+let hangarSel = 0;
+function openHangar() {
+  mode = "hangar";
+  hangarSel = save.ship;
+  const box = $(".vaisseaux");
+  box.innerHTML = "";
+  SHIPS.forEach((s, i) => {
+    const b = document.createElement("button");
+    b.style.setProperty("--c", s.color);
+    const c = document.createElement("canvas");
+    c.width = c.height = 140;
+    paint(c, s.sprite);
+    b.append(c);
+    if (!save.unlocked[i]) {
+      const l = document.createElement("span");
+      l.className = "cadenas";
+      l.textContent = fmt(s.price);
+      b.append(l);
+    }
+    b.addEventListener("click", () => {
+      hangarSel = i;
+      audio.sfx("clic");
+      renderHangar();
+    });
+    box.append(b);
+  });
+  paint($(".solde canvas"), "cristal");
+  renderHangar();
+  show("hangar");
+  audio.music("hangar", { seed: 11 });
+}
+
+function renderHangar() {
+  const s = SHIPS[hangarSel];
+  $$(".vaisseaux button").forEach((b, i) => {
+    b.classList.toggle("actif", i === hangarSel);
+    b.classList.toggle("verrou", !save.unlocked[i]);
+  });
+  $(".val-solde").textContent = fmt(save.credits);
+  const f = $(".fiche");
+  f.style.setProperty("--c", s.color);
+  f.innerHTML = `<canvas class="apercu" width="220" height="220"></canvas><div class="role"></div><div class="nom"></div><p></p><div class="stats"></div>`;
+  paint($(".apercu", f), s.sprite);
+  if (!save.unlocked[hangarSel]) $(".apercu", f).style.filter = "brightness(0.2) saturate(0)";
+  $(".role", f).textContent = s.role;
+  $(".nom", f).textContent = s.name;
+  $("p", f).textContent = s.text;
+  $(".stats", f).innerHTML = Object.entries(s.stats)
+    .map(([k, v]) => `<div>${k}<span class="seg">${Array.from({ length: 7 }, (_, i) => `<i class="${i < v ? "plein" : ""}"></i>`).join("")}</span></div>`)
+    .join("");
+  const a = $(".val-hangar-action");
+  a.style.setProperty("--c", s.color);
+  if (save.unlocked[hangarSel]) {
+    a.disabled = false;
+    a.innerHTML = `<span>${hangarSel === save.ship ? "Piloter" : `Choisir ${s.name}`}</span><span class="fleche"></span>`;
+  } else {
+    a.disabled = save.credits < s.price;
+    a.innerHTML = `<span>Débloquer</span><small>${fmt(s.price)} cristaux</small>`;
+  }
+}
+
+// ---------------------------------------------------------------- buttons
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-action]");
+  if (!b) return;
+  const a = b.dataset.action;
+  audio.sfx(a === "accueil" || a === "fermer-reglages" ? "retour" : "valider");
+  if (a === "jouer") startRun(false);
+  else if (a === "jour") startRun(true);
+  else if (a === "hangar") openHangar();
+  else if (a === "reglages") openSettings(mode === "jeu" ? "pause" : "titre");
+  else if (a === "fermer-reglages") {
+    if (settingsBack === "pause") show("hud", "menu-pause");
+    else show("titre");
+  } else if (a === "reprendre") setPause(false);
+  else if (a === "abandonner") {
+    paused = false;
+    endRun(true);
+  } else if (a === "rejouer") startRun(run?.daily);
+  else if (a === "accueil") toTitle();
+  else if (a === "hangar-ok") {
+    if (!save.unlocked[hangarSel]) {
+      if (save.credits >= SHIPS[hangarSel].price) {
+        save.credits -= SHIPS[hangarSel].price;
+        save.unlocked[hangarSel] = true;
+        save.ship = hangarSel;
+        store();
+        audio.sfx("amelioration");
+        openHangar();
+      }
+    } else {
+      save.ship = hangarSel;
+      store();
+      toTitle();
+    }
+  }
+});
+$("#pause").addEventListener("click", () => setPause(true));
+
+// ---------------------------------------------------------------- input
+
+function press(bit) {
+  input.buttons |= bit;
+}
+for (const [id, bit] of [["#bombe", 1], ["#surcharge", 2]]) {
+  $(id).addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    if (mode === "jeu" && !paused && !choosing) press(bit);
+  });
+}
+
+function playing() {
+  return mode === "jeu" && !paused && !choosing && !shown("bilan");
+}
+
+window.addEventListener("pointerdown", (e) => {
+  if (!playing() || e.target.closest?.("button")) return;
+  input.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (input.lead < 0 || !input.pointers.has(input.lead)) {
+    input.lead = e.pointerId;
+    input.mode = 0;
+    input.pad = false;
+    const h = engine.hud();
+    // Pick up from where the ship is, so nothing jumps.
+    if (Math.hypot(input.tx - h[HUD.x], input.ty - h[HUD.y]) > 40) {
+      input.tx = h[HUD.x];
+      input.ty = h[HUD.y];
+    }
+  } else if (input.pointers.size === 2) {
+    press(1); // two fingers: bomb
+  }
+  if (!save.vuConsigne) {
+    save.vuConsigne = true;
+    store();
+    $("#consigne").classList.remove("vu");
+  }
+});
+window.addEventListener("pointermove", (e) => {
+  const p = input.pointers.get(e.pointerId);
+  if (!p) return;
+  if (e.pointerId === input.lead && playing()) {
+    const k = renderer.field.k;
+    const s = save.sensibilite / 100;
+    input.tx = clamp(input.tx + ((e.clientX - p.x) / k) * s, 12, 348);
+    input.ty = clamp(input.ty + ((e.clientY - p.y) / k) * s, 40, 616);
+  }
+  p.x = e.clientX;
+  p.y = e.clientY;
+});
+const lift = (e) => {
+  input.pointers.delete(e.pointerId);
+  if (e.pointerId === input.lead) input.lead = -1;
+};
+window.addEventListener("pointerup", lift);
+window.addEventListener("pointercancel", lift);
+document.addEventListener("gesturestart", (e) => e.preventDefault());
+document.addEventListener("contextmenu", (e) => e.preventDefault());
+
+const KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1] };
+window.addEventListener("keydown", (e) => {
+  if (e.repeat) return;
+  input.keys.add(e.code);
+  if (mode === "jeu") {
+    if (e.code === "Escape" || e.code === "KeyP") setPause(!paused);
+    if (playing()) {
+      if (e.code === "Space" || e.code === "KeyX") press(1);
+      if (e.code === "ShiftLeft" || e.code === "ShiftRight" || e.code === "KeyC") press(2);
+    }
+  }
+  if (e.code === "Enter") activatePrimary();
+  if (e.code in KEYS || e.code === "Space") e.preventDefault();
+});
+window.addEventListener("keyup", (e) => input.keys.delete(e.code));
+window.addEventListener("blur", () => input.keys.clear());
+
+function activatePrimary() {
+  if (choosing) return $("#choix .carte")?.click();
+  const open = $$(".ecran.ouvert").pop();
+  open?.querySelector(".carte, .bouton.principal")?.click();
+}
+
+function readKeys() {
+  let x = 0;
+  let y = 0;
+  for (const k of input.keys) if (KEYS[k]) [x, y] = [x + KEYS[k][0], y + KEYS[k][1]];
+  if (x || y) {
+    const l = Math.hypot(x, y);
+    input.mode = 1;
+    input.dx = x / l;
+    input.dy = y / l;
+    input.lead = -1;
+    return true;
+  }
+  return false;
+}
+
+function readPad() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const p = [...pads].find(Boolean);
+  if (!p) return false;
+  const down = (i) => !!p.buttons[i]?.pressed;
+  const edge = (i) => down(i) && !input.padPrev[i];
+  let x = p.axes[0] || 0;
+  let y = p.axes[1] || 0;
+  if (down(14)) x = -1;
+  if (down(15)) x = 1;
+  if (down(12)) y = -1;
+  if (down(13)) y = 1;
+  const l = Math.hypot(x, y);
+  if (mode === "jeu") {
+    if (edge(9)) setPause(!paused);
+    if (playing()) {
+      if (edge(0)) press(1);
+      if (edge(1) || edge(7) || edge(5)) press(2);
+    }
+  }
+  if (edge(0) && mode !== "jeu") activatePrimary();
+  if (choosing && !choosing.closing) {
+    const cards = $$("#choix .carte");
+    if (edge(0) && cards.length) cards[0].click();
+  }
+  input.padPrev = p.buttons.map((b) => b.pressed);
+  if (l > 0.18) {
+    input.mode = 1;
+    input.dx = (x / Math.max(l, 1)) * Math.min(1, (l - 0.18) / 0.7);
+    input.dy = (y / Math.max(l, 1)) * Math.min(1, (l - 0.18) / 0.7);
+    input.pad = true;
+    return true;
+  }
+  return input.pad;
+}
+
+function sendInput() {
+  const keys = readKeys();
+  const pad = readPad();
+  if (!keys && !pad && input.mode === 1) {
+    input.dx = input.dy = 0;
+  }
+  if (input.mode === 1 && !keys && !(pad && input.pad)) {
+    input.dx = 0;
+    input.dy = 0;
+  }
+  if (input.mode === 0) {
+    engine.input(0, input.tx, input.ty, input.buttons);
+  } else {
+    engine.input(1, input.dx, input.dy, input.buttons);
+    const h = engine.hud();
+    input.tx = h[HUD.x];
+    input.ty = h[HUD.y];
+  }
+  input.buttons = 0;
+}
+
+// ---------------------------------------------------------------- events → sound, screens
+
+let pickChain = 0;
+let pickT = 0;
+let impacts = 0;
+function onEvents(ev, now) {
+  impacts = 0;
+  for (let i = 0; i < ev.length; i += 5) {
+    const k = ev[i];
+    const x = ev[i + 1];
+    const y = ev[i + 2];
+    const a = ev[i + 3];
+    const pan = clamp((x / 180 - 1) * 0.7, -1, 1);
+    switch (k) {
+      case EV.TIR:
+        audio.sfx("tir", { pan, pitch: (a === 1 ? 0.75 : a === 3 ? 0.85 : 1) * (0.97 + Math.random() * 0.06), gain: 0.55 });
+        break;
+      case EV.IMPACT:
+        if (impacts++ < 3) audio.sfx("impact", { pan, gain: a ? 0.9 : 0.5, pitch: 0.9 + Math.random() * 0.2 });
+        break;
+      case EV.EXPLOSION:
+        audio.sfx(a >= 3 ? "explosion_grosse" : a >= 2 ? "explosion_moyenne" : "explosion_petite", { pan, pitch: 0.9 + Math.random() * 0.2 });
+        if (a >= 2) vibrate(a >= 3 ? 60 : 25);
+        break;
+      case EV.TOUCHE:
+        audio.sfx("touche", { pan });
+        vibrate(120);
+        flashVeil();
+        break;
+      case EV.BOUCLIER:
+        audio.sfx("bouclier", { pan });
+        break;
+      case EV.RAMASSE:
+        if (a <= 1) {
+          pickChain = now - pickT < 600 ? pickChain + 1 : 0;
+          pickT = now;
+          audio.sfx("ramasse", { pan, pitch: 1 + Math.min(pickChain, 14) * 0.06, gain: a === 1 ? 1 : 0.55 });
+        } else audio.sfx(a === 2 ? "amelioration" : "ramasse", { pan, pitch: 0.75 });
+        break;
+      case EV.NIVEAU:
+        if (!choosing) openChoice(a);
+        break;
+      case EV.ALERTE: {
+        const s = engine.hud()[HUD.sector];
+        announce("Alerte · signature massive", BOSSES[s], "Interception imminente", "alerte");
+        audio.sfx("alerte");
+        audio.music("boss", { sector: s, seed: run.seed & 0xffff });
+        break;
+      }
+      case EV.BOSS:
+        $(".val-boss").textContent = BOSSES[a] ?? "";
+        $("#hud .boss").classList.add("vu");
+        break;
+      case EV.PHASE:
+        announce(BOSSES[ev[i + 4]] ?? "", `Phase ${ROMAN[a] ?? a + 1}`, "", "court");
+        audio.sfx("explosion_grosse", { pan });
+        vibrate(80);
+        break;
+      case EV.BOSS_MORT:
+        audio.sfx("boss_mort", { pan });
+        audio.slowmo(true);
+        setTimeout(() => audio.slowmo(false), 2200);
+        vibrate(200);
+        $("#hud .boss").classList.remove("vu");
+        break;
+      case EV.VAGUE:
+        audio.sfx("vague", { gain: 0.5 });
+        break;
+      case EV.SECTEUR_FINI:
+        clearedAt = 0;
+        audio.music("victoire", { seed: run.seed & 0xffff });
+        announce("Secteur nettoyé", SECTORS[engine.hud()[HUD.sector]].name, "", "court");
+        break;
+      case EV.FIN:
+        audio.sfx("explosion_grosse", { pan });
+        audio.music("defaite", { seed: 3 });
+        vibrate(300);
+        ending = 0.001;
+        break;
+      case EV.BOMBE:
+        audio.sfx("bombe");
+        vibrate(80);
+        break;
+      case EV.TROU_NOIR:
+        audio.sfx("trou_noir", { pan });
+        break;
+      case EV.GRAZE:
+        audio.sfx("graze", { pan, gain: 0.5, pitch: 1 + Math.min(a % 20, 10) * 0.02 });
+        break;
+      case EV.COMBO:
+        if (a >= 2) {
+          pop(`×${a}`, x, y);
+          audio.sfx("combo", { pan, pitch: 1 + Math.min(a, 12) * 0.03 });
+        }
+        break;
+      case EV.OVERDRIVE:
+        audio.sfx("overdrive");
+        announce("", "Surcharge", "", "court");
+        break;
+      case EV.OVERDRIVE_PRET:
+        audio.sfx("valider", { gain: 0.6, pitch: 1.3 });
+        break;
+      case EV.MISSILE:
+        audio.sfx("missile", { pan });
+        break;
+      case EV.RAIL:
+        audio.sfx("rail", { pan });
+        break;
+      case EV.LASER:
+        audio.sfx("tir_laser", { pan, gain: 0.5 });
+        break;
+    }
+  }
+}
+
+function vibrate(ms) {
+  try {
+    navigator.vibrate?.(ms);
+  } catch {}
+}
+let veilT = 0;
+function flashVeil() {
+  veilT = 0.5;
+}
+
+// ---------------------------------------------------------------- HUD
+
+const lastHud = { score: -1, mult: -1, hull: -1, maxHull: -1, shield: -1, maxShield: -1, level: -1, bombs: -1, sector: -1, loop: -1 };
+function cells(box, n, full) {
+  if (box.children.length !== n) box.innerHTML = "<i></i>".repeat(n);
+  [...box.children].forEach((c, i) => c.classList.toggle("vide", i >= full));
+}
+function updateHud(h, dt) {
+  if (mode !== "jeu") return;
+  const score = Math.floor(h[HUD.score]);
+  if (score !== lastHud.score) $("#hud .score").textContent = fmt((lastHud.score = score));
+  const mult = Math.floor(h[HUD.mult] * 10) / 10;
+  if (mult !== lastHud.mult) $(".val-mult").textContent = `×${(lastHud.mult = mult).toFixed(1)}`;
+  $("#hud .mult .jauge i").style.transform = `scaleX(${clamp(h[HUD.combo], 0, 1)})`;
+  $("#hud .mult").style.opacity = mult > 1 ? 1 : 0.35;
+  if (h[HUD.sector] !== lastHud.sector || h[HUD.loop] !== lastHud.loop) {
+    lastHud.sector = h[HUD.sector];
+    lastHud.loop = h[HUD.loop];
+    $("#hud .secteur").textContent = `${sectorLabel(lastHud.sector, lastHud.loop)} · ${SECTORS[lastHud.sector].name}`;
+  }
+  $("#hud .avance i").style.transform = `scaleX(${h[HUD.progress]})`;
+  if (h[HUD.hull] !== lastHud.hull || h[HUD.maxHull] !== lastHud.maxHull) {
+    lastHud.hull = h[HUD.hull];
+    lastHud.maxHull = h[HUD.maxHull];
+    cells($("#hud .cases.vie"), lastHud.maxHull, Math.max(0, lastHud.hull));
+  }
+  if (h[HUD.shield] !== lastHud.shield || h[HUD.maxShield] !== lastHud.maxShield) {
+    lastHud.shield = h[HUD.shield];
+    lastHud.maxShield = h[HUD.maxShield];
+    cells($("#hud .cases.bouclier"), lastHud.maxShield, lastHud.shield);
+  }
+  if (h[HUD.level] !== lastHud.level) $(".val-niveau").textContent = lastHud.level = h[HUD.level];
+  $("#hud .xp i").style.transform = `scaleX(${clamp(h[HUD.xp] / h[HUD.xpNext], 0, 1)})`;
+  if (h[HUD.bombs] !== lastHud.bombs) {
+    lastHud.bombs = h[HUD.bombs];
+    $("#bombe .compte").textContent = lastHud.bombs;
+    $("#bombe").classList.toggle("vide", lastHud.bombs <= 0);
+  }
+  const od = $("#surcharge");
+  od.style.setProperty("--p", h[HUD.odTime] > 0 ? 1 : h[HUD.od]);
+  od.classList.toggle("prete", h[HUD.odReady] > 0);
+  const boss = h[HUD.boss];
+  if (boss >= 0) {
+    $("#hud .boss .vie i").style.transform = `scaleX(${boss})`;
+    $("#hud .boss .vie b").style.transform = `scaleX(${boss})`;
+    $(".val-phase").textContent = `Phase ${ROMAN[h[HUD.bossPhase]] ?? ""}`;
+    if (!$("#hud .boss").classList.contains("vu") && h[HUD.state] === 0) {
+      $(".val-boss").textContent = BOSSES[h[HUD.bossId]] ?? "";
+      $("#hud .boss").classList.add("vu");
+    }
+  }
+  const danger = h[HUD.danger] > 0 && h[HUD.state] === 0;
+  $("#hud").classList.toggle("danger", danger);
+  veilT = Math.max(0, veilT - dt);
+  $("#voile").style.opacity = Math.max(veilT * 1.6, danger ? 0.35 + 0.15 * Math.sin(performance.now() / 160) : 0);
+}
+
+// ---------------------------------------------------------------- quality
+
+const quality = { scale: 1, acc: 0, n: 0, good: 0 };
+function maxScale() {
+  const dpr = window.devicePixelRatio || 1;
+  return save.qualite === "eco" ? Math.min(dpr, 1) : Math.min(dpr, 2);
+}
+function resize() {
+  renderer.resize(window.innerWidth, window.innerHeight, quality.scale);
+}
+function adapt(dt) {
+  if (save.qualite !== "auto" || document.hidden) return;
+  quality.acc += dt;
+  quality.n++;
+  if (quality.acc < 2) return;
+  const avg = quality.acc / quality.n;
+  quality.acc = 0;
+  quality.n = 0;
+  if (avg > 0.0195 && quality.scale > 0.75) {
+    quality.scale = Math.max(0.75, quality.scale - 0.25);
+    quality.good = 0;
+    resize();
+  } else if (avg < 0.0135 && quality.scale < maxScale()) {
+    if (++quality.good >= 3) {
+      quality.scale = Math.min(maxScale(), quality.scale + 0.25);
+      quality.good = 0;
+      resize();
+    }
+  } else quality.good = 0;
+}
+
+// ---------------------------------------------------------------- the loop
+
+const perf = { step: 0, prep: 0, draw: 0, n: 0, box: null };
+function showPerf(f) {
+  if (params.has("perf")) {
+    if (!perf.box) {
+      perf.box = document.createElement("pre");
+      perf.box.style.cssText = "position:fixed;left:8px;top:120px;margin:0;font:11px monospace;color:#9f9;pointer-events:none;z-index:99";
+      document.body.append(perf.box);
+    }
+    const h = f.hud;
+    perf.box.textContent = `wasm ${(perf.step / 60).toFixed(2)} ms\nprep ${(perf.prep / 60).toFixed(2)} ms\ngl   ${(perf.draw / 60).toFixed(2)} ms\nscale ${quality.scale}\nennemis ${h[HUD.enemies]} balles ${h[HUD.bullets]}\nparticules ${h[HUD.particles]} sprites ${f.litCount + f.addCount}`;
+  }
+  perf.step = perf.prep = perf.draw = perf.n = 0;
+}
+
+let last = 0;
+let intensityT = 0;
+let intensity = 0;
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
+  last = now;
+  if (timeScale !== timeTarget) {
+    timeScale += (timeTarget - timeScale) * Math.min(1, dt * (timeTarget < timeScale ? 9 : 5));
+    if (Math.abs(timeScale - timeTarget) < 0.01) timeScale = timeTarget;
+    engine.timeScale(timeScale);
+  }
+  const frozen = paused || mode === "boot";
+  if (!frozen) {
+    if (mode === "jeu" && playing()) sendInput();
+    else if (mode === "jeu") engine.input(0, input.tx, input.ty, 0);
+    const t0 = performance.now();
+    const ev = engine.step(dt);
+    perf.step += performance.now() - t0;
+    if (ev.length) onEvents(ev, now);
+  } else if (mode === "jeu") readPad();
+  const t1 = performance.now();
+  const f = engine.frame();
+  const t2 = performance.now();
+  if (frozen) f.shake = 0;
+  renderer.draw(f);
+  perf.prep += t2 - t1;
+  perf.draw += performance.now() - t2;
+  if (++perf.n === 60) showPerf(f);
+  const h = f.hud;
+  updateHud(h, dt);
+  if (mode === "jeu") {
+    if (ending > 0) {
+      ending += dt;
+      if (h[HUD.deadT] > 2.6 || ending > 4) endRun(false);
+    }
+    if (clearedAt >= 0 && !shown("bilan")) {
+      clearedAt += dt;
+      if (clearedAt > 1.4) openCleared();
+    }
+    intensityT -= dt;
+    if (intensityT <= 0) {
+      intensityT = 0.5;
+      const boss = h[HUD.boss] >= 0;
+      const target = boss ? 0.7 + 0.15 * h[HUD.bossPhase] : clamp(h[HUD.enemies] / 22 + h[HUD.bullets] / 260 + h[HUD.progress] * 0.3, 0.1, 1);
+      intensity += (target - intensity) * 0.5;
+      audio.intensity(intensity);
+      audio.danger(h[HUD.danger] > 0 && h[HUD.state] === 0);
+    }
+  }
+  adapt(dt);
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && playing()) setPause(true);
+  last = 0;
+});
+window.addEventListener("resize", () => resize());
+
+// ---------------------------------------------------------------- boot
+
+async function boot() {
+  const bar = $("#chargement .barre i");
+  const step = $("#chargement .etape");
+  const progress = (k, text) => {
+    bar.style.transform = `scaleX(${k})`;
+    step.textContent = text;
+    return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  };
+  try {
+    if (!document.createElement("canvas").getContext("webgl2")) throw new Error("Ce navigateur ne sait pas afficher WebGL2.");
+    await progress(0.08, "Allumage du moteur");
+    const enginePromise = loadEngine(new URL("nebula.wasm", import.meta.url));
+    const audioPromise = import("./audio/audio.js").then((m) => m.audio).catch(() => silence);
+    engine = await enginePromise;
+    await progress(0.3, "Forge des vaisseaux");
+    atlas = buildAtlas({ scale: 2.5 });
+    await progress(0.6, "Calcul de la lumière");
+    const normals = normalsFromRelief(atlas.relief);
+    await progress(0.82, "Préparation des nébuleuses");
+    renderer = new Renderer($("#scene"), { atlas, normals, names: engine.names });
+    renderer.noGas = params.has("sansgaz");
+    quality.scale = maxScale();
+    resize();
+    audio = await audioPromise;
+    paint($("#bombe canvas"), "ic_bombe");
+    paint($("#surcharge canvas"), "ic_overdrive");
+    await progress(1, "Prêt");
+    toTitle();
+    requestAnimationFrame(loop);
+    const c = $("#chargement");
+    c.style.opacity = 0;
+    c.style.pointerEvents = "none";
+    setTimeout(() => c.classList.remove("ouvert"), 800);
+  } catch (err) {
+    console.error(err);
+    const e = $("#chargement .erreur");
+    e.hidden = false;
+    e.textContent = `Impossible de lancer le jeu : ${err.message}`;
+  }
+}
+
+boot();
