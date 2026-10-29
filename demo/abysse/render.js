@@ -374,7 +374,9 @@ uniform int u_nlights;
 ${DEPTH}
 void main() {
   vec4 a = texture(u_albedo, v_uv);
-  if (a.a < 0.02) discard;
+  vec3 e = pow(texture(u_emissive, v_uv).rgb, vec3(2.2));
+  // Glows may reach past the body (a lure, the eyes, a lamp): keep them as light.
+  if (a.a < 0.02 && max(e.r, max(e.g, e.b)) < 0.02) discard;
   float m = v_world.y / 8.0;
   vec3 albedo = pow(a.rgb, vec3(2.2)) * v_tint.rgb;
   vec3 nt = texture(u_normal, v_uv).xyz * 2.0 - 1.0;
@@ -405,12 +407,11 @@ void main() {
     float att = max(0.0, 1.0 - Ld / p.z);
     light += c.rgb * c.a * att * att * (0.3 + 0.7 * max(dot(n, Lv / Ld), 0.0)) * 2.0;
   }
-  vec3 e = pow(texture(u_emissive, v_uv).rgb, vec3(2.2));
-  vec3 col = albedo * light + e * v_fx.y * 2.4;
+  vec3 col = albedo * light;
   col = mix(col, col * 0.4 + vec3(1.6, 1.7, 1.8), v_fx.x * 0.6);
   // Far layers sink into the water.
   col = mix(col, water * 0.6, clamp(v_extra.y * 0.6, 0.0, 0.9));
-  o = vec4(col * a.a * v_tint.a, a.a * v_tint.a);
+  o = vec4((col * a.a + e * v_fx.y * 2.4) * v_tint.a, a.a * v_tint.a);
 }`;
 
 const FRAG_ADD = `#version 300 es

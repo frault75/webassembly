@@ -88,10 +88,13 @@ impl Game {
                     a += bend;
                     let a = clamp(a, -1.2, 1.2);
                     // Segments grow a little wider toward the middle of the stalk and overlap.
-                    let k = 1.25 + 0.35 * ((k as f32 / p.segs.max(1) as f32) * std::f32::consts::PI).sin();
-                    put(&mut lit, x, y, a, p.w * k, p.h * 1.25, S::AlgueSeg, 0.0, 0.4, p.tint, 1.0, shade, 0.0);
-                    x += a.sin() * p.h * 1.0;
-                    y -= a.cos() * p.h * 1.0;
+                    let kk = k;
+                    let k = 1.2 + 0.3 * ((kk as f32 / p.segs.max(1) as f32) * std::f32::consts::PI).sin();
+                    // Every other segment is mirrored, as the art expects.
+                    let mirror = if kk % 2 == 0 { 1.0 } else { -1.0 };
+                    put(&mut lit, x, y, a, p.w * k * mirror, p.h * 1.12, S::AlgueSeg, 0.0, 0.4, p.tint, 1.0, shade, 0.0);
+                    x += a.sin() * p.h;
+                    y -= a.cos() * p.h;
                 }
                 continue;
             }
@@ -203,7 +206,7 @@ impl Game {
             put(&mut lit, c.x, c.y, a + sway, bw * f, bh, sp.sprite, flash, glow, tint, 1.0, shade, 0.0);
             // The anglerfish's lure.
             if c.species == 19 {
-                let (lx, ly) = (c.x + f * w * 0.45, c.y - h * 0.45);
+                let (lx, ly) = (c.x + f * 11.4 * c.size, c.y - 7.6 * c.size);
                 let pulse = 0.7 + 0.3 * (c.phase * 3.0).sin();
                 put(&mut add, lx, ly, 0.0, 26.0, 26.0, S::Lueur, 0.0, 0.0, hex(0x8fffd0), 0.7 * pulse, 1.0, 0.0);
             }

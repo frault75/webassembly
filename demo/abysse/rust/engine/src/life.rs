@@ -689,15 +689,21 @@ impl Game {
         if c.vx.abs() > 4.0 && sp.kind != Kind::Floor {
             c.facing = if c.vx > 0.0 { 1.0 } else { -1.0 };
         }
-        // Chains follow their head.
-        let spacing = sp.w * 0.42 * c.size * if c.species == LEVIATHAN { 0.75 } else { 1.0 };
-        let (mut hx, mut hy) = (c.x - c.facing * sp.w * 0.3 * c.size, c.y);
+        // Chains follow their head, at the spacing their art was drawn for.
+        let n = c.segs.len();
+        let (first, spacing, last) = match c.species {
+            LEVIATHAN => (66.0, 42.0, 40.0),
+            16 => (8.0, 7.8, 7.8),
+            _ => (9.5, 5.8, 5.8),
+        };
+        let (mut hx, mut hy) = (c.x, c.y);
         for (k, s) in c.segs.iter_mut().enumerate() {
+            let gap = if k == 0 { first } else if k == n - 1 { last } else { spacing } * c.size;
             let (ddx, ddy) = (s.0 - hx, s.1 - hy);
             let d = len(ddx, ddy).max(0.01);
             let sway = (c.phase * 2.0 - k as f32 * 0.6).sin() * 0.6;
-            s.0 = hx + ddx / d * spacing;
-            s.1 = hy + ddy / d * spacing + sway * dt * 10.0;
+            s.0 = hx + ddx / d * gap;
+            s.1 = hy + ddy / d * gap + sway * dt * 10.0;
             hx = s.0;
             hy = s.1;
         }
@@ -725,7 +731,7 @@ impl Game {
         if sp.lum != 0 || c.variant == 2 {
             let col = if sp.lum != 0 { hex(sp.lum) } else { Rgb(0.6, 0.9, 1.0) };
             let k = sp.glow.max(0.5) * if c.variant == 2 { 1.6 } else { 1.0 };
-            let (lx, ly) = if c.species == 19 { (c.x + c.facing * sp.w * 0.45 * c.size, c.y - sp.h * 0.45 * c.size) } else { (c.x, c.y) };
+            let (lx, ly) = if c.species == 19 { (c.x + c.facing * 11.4 * c.size, c.y - 7.6 * c.size) } else { (c.x, c.y) };
             if len(lx - self.cam_x, ly - self.cam_y) < 700.0 {
                 self.light(lx, ly, 40.0 + sp.w * 1.6 * c.size, col, 0.35 * k * (0.75 + 0.25 * (c.phase * 2.0).sin()));
             }
