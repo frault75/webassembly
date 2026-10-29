@@ -35,6 +35,9 @@
     font-variant-numeric: tabular-nums;
   }
   canvas#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  /* Flying with the mouse: the ship is the pointer. */
+  body.souris, body.souris canvas { cursor: none; }
+  body.souris button { cursor: pointer; }
   button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
   .ecran { position: fixed; inset: 0; display: none; }
   .ecran.ouvert { display: block; }
@@ -368,6 +371,7 @@
     <div class="reglage"><label>Qualité</label><div class="choixs" data-reglage="qualite"><button data-v="auto">Auto</button><button data-v="haute">Haute</button><button data-v="eco">Éco</button></div></div>
     <div class="aide">
       <b>Tactile</b>&#8239;: glissez n'importe où, le vaisseau suit le mouvement de votre doigt. Il tire tout seul. Deux doigts&#8239;: bombe.<br>
+      <b>Souris</b>&#8239;: le vaisseau suit le pointeur, <b>clic droit</b> bombe, <b>clic gauche</b> surcharge.<br>
       <b>Clavier</b>&#8239;: flèches ou ZQSD, <b>Espace</b> bombe, <b>Maj</b> surcharge, <b>Échap</b> pause.<br>
       <b>Manette</b>&#8239;: stick gauche, <b>A</b> bombe, <b>B</b> surcharge.
     </div>

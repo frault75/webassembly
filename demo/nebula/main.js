@@ -53,7 +53,7 @@ let timeTarget = 1;
 let ending = 0; // seconds since the run ended (death)
 let clearedAt = -1;
 const levelsWaiting = [];
-const input = { mode: 0, tx: 180, ty: 560, dx: 0, dy: 0, buttons: 0, lead: -1, pointers: new Map(), keys: new Set(), pad: false, padPrev: [] };
+const input = { mode: 0, tx: 180, ty: 560, dx: 0, dy: 0, buttons: 0, lead: -1, pointers: new Map(), keys: new Set(), pad: false, padPrev: [], mouse: false };
 
 function icon(name, size) {
   const key = `${name}:${size}`;
@@ -179,7 +179,7 @@ function startRun(daily = false) {
   audio.music("secteur", { sector: first, seed: seed & 0xffff });
   audio.sfx("secteur");
   if (!save.vuConsigne) {
-    $("#consigne .petit").textContent = matchMedia("(pointer: coarse)").matches ? "Glissez n'importe où pour piloter" : "Flèches ou ZQSD pour piloter · Espace\u202f: bombe";
+    $("#consigne .petit").textContent = matchMedia("(pointer: coarse)").matches ? "Glissez n'importe où pour piloter" : "Le vaisseau suit la souris · clic droit\u202f: bombe";
     $("#consigne").classList.add("vu");
   }
   if (params.has("boss")) engine.skipToBoss();
@@ -570,8 +570,26 @@ function playing() {
   return mode === "jeu" && !paused && !choosing && !shown("bilan");
 }
 
+// The mouse: the ship goes where the pointer is, without clicking.
+// Left click: overdrive (harmless when it is not ready); right click: bomb.
+function aimMouse(e) {
+  const f = renderer.field;
+  input.tx = clamp((e.clientX - f.x) / f.k, 12, 348);
+  input.ty = clamp((e.clientY - f.y) / f.k, 40, 616);
+  input.mode = 0;
+  input.pad = false;
+  input.mouse = true;
+}
+
 window.addEventListener("pointerdown", (e) => {
   if (!playing() || e.target.closest?.("button")) return;
+  if (e.pointerType === "mouse") {
+    aimMouse(e);
+    press(e.button === 2 ? 1 : 2);
+    hintSeen();
+    return;
+  }
+  input.mouse = false;
   input.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (input.lead < 0 || !input.pointers.has(input.lead)) {
     input.lead = e.pointerId;
@@ -596,6 +614,14 @@ function hintSeen() {
   $("#consigne").classList.remove("vu");
 }
 window.addEventListener("pointermove", (e) => {
+  if (e.pointerType === "mouse") {
+    // Small jitters do not count: a mouse resting on the desk must not take over from the keyboard.
+    if (playing() && (input.mouse || Math.hypot(e.movementX || 0, e.movementY || 0) > 2)) {
+      aimMouse(e);
+      hintSeen();
+    }
+    return;
+  }
   const p = input.pointers.get(e.pointerId);
   if (!p) return;
   if (e.pointerId === input.lead && playing()) {
@@ -646,6 +672,7 @@ function readKeys() {
   for (const k of input.keys) if (KEYS[k]) [x, y] = [x + KEYS[k][0], y + KEYS[k][1]];
   if (x || y) {
     const l = Math.hypot(x, y);
+    input.mouse = false;
     input.mode = 1;
     input.dx = x / l;
     input.dy = y / l;
@@ -686,6 +713,7 @@ function readPad() {
     input.dx = (x / Math.max(l, 1)) * Math.min(1, (l - 0.18) / 0.7);
     input.dy = (y / Math.max(l, 1)) * Math.min(1, (l - 0.18) / 0.7);
     input.pad = true;
+    input.mouse = false;
     return true;
   }
   return input.pad;
@@ -972,6 +1000,7 @@ function loop(now) {
     if (ev.length) onEvents(ev, now);
   } else if (mode === "jeu") readPad();
   const t1 = performance.now();
+  document.body.classList.toggle("souris", mode === "jeu" && input.mouse && playing());
   const f = engine.frame();
   const t2 = performance.now();
   if (frozen) f.shake = 0;
