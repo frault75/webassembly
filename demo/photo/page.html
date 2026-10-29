@@ -110,7 +110,7 @@
     <div class="block">
       <h2>Intelligence artificielle</h2>
       <button id="cutout" class="primary wide" disabled>Détourer le sujet</button>
-      <div id="ai-status">Le modèle (44 Mo) se télécharge une fois, puis reste en cache.</div>
+      <div id="ai-status">Le modèle d'IA (44 Mo) se télécharge une fois, puis reste en cache.</div>
       <div id="bg-options">
         <div class="seg" role="group" aria-label="Arrière-plan">
           <button data-bg="0" aria-pressed="true">Original</button>
@@ -194,14 +194,17 @@
 })(self);
 </script>
 
-<script src="ort.wasm.min.js"></script>
+<script src="ort.wasm-core.min.js"></script>
 <script>
 "use strict";
 // Built by build.mjs: both variants of the photo kernels, inlined as base64.
 const WASM_SIMD = "/*WASM_SIMD*/";
 const WASM_SCALAR = "/*WASM_SCALAR*/";
-const MODEL_URL = "silueta.onnx";
-const MODEL_MB = 44;
+// The precise model first; the light one if the device runs out of memory.
+const MODELS = [
+  { url: "silueta.onnx", mb: 44, name: "précis" },
+  { url: "u2netp.onnx", mb: 5, name: "léger" },
+];
 const HALO = 4;
 
 (async () => {
@@ -412,12 +415,14 @@ const HALO = 4;
   // ---------- AI cut-out ----------
 
   let session = null;
-  async function loadModel() {
+  let model = 0;
+  async function loadModel({ url, mb, name }) {
     ort.env.wasm.wasmPaths = new URL("./", location.href).href;
-    ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
-    const res = await fetch(MODEL_URL);
+    // One thread: the multi-threaded build needs a 4 GB shared memory that iOS refuses.
+    ort.env.wasm.numThreads = 1;
+    const res = await fetch(url);
     if (!res.ok) throw new Error(`modèle introuvable (${res.status})`);
-    const total = Number(res.headers.get("content-length")) || MODEL_MB * 1e6;
+    const total = Number(res.headers.get("content-length")) || mb * 1e6;
     const reader = res.body.getReader();
     const parts = [];
     let got = 0;
@@ -426,7 +431,7 @@ const HALO = 4;
       if (done) break;
       parts.push(value);
       got += value.length;
-      $("ai-status").innerHTML = `Téléchargement du modèle : <b>${fmt(Math.min(100, (100 * got) / total))} %</b> (${fmt(got / 1e6)} / ${fmt(total / 1e6)} Mo)`;
+      $("ai-status").innerHTML = `Téléchargement du modèle ${name} : <b>${fmt(Math.min(100, (100 * got) / total))} %</b> (${fmt(got / 1e6)} / ${fmt(total / 1e6)} Mo)`;
     }
     const bytes = new Uint8Array(got);
     let at = 0;
@@ -436,8 +441,7 @@ const HALO = 4;
     }
     $("ai-status").textContent = "Préparation du modèle…";
     await frame();
-    // No spinning: idle AI threads would otherwise keep the cores busy after each run.
-    return ort.InferenceSession.create(bytes, { executionProviders: ["wasm"], extra: { session: { intra_op: { allow_spinning: "0" }, inter_op: { allow_spinning: "0" } } } });
+    return ort.InferenceSession.create(bytes, { executionProviders: ["wasm"] });
   }
 
   // U²-Net style input: 320 x 320, normalised like ImageNet.
@@ -500,16 +504,32 @@ const HALO = 4;
     return new Uint8Array(main.memory.buffer).slice(main.out_ptr(), main.out_ptr() + w * h * 4);
   }
 
+  // Runs the AI, falling back to the light model when memory runs out.
+  async function predictWithFallback() {
+    for (;;) {
+      try {
+        if (!session) session = await loadModel(MODELS[model]);
+        busy("l'IA analyse la photo…");
+        $("ai-status").textContent = "Analyse de la photo…";
+        await frame();
+        return await predictMask();
+      } catch (e) {
+        if (model === MODELS.length - 1) throw e;
+        await session?.release?.().catch(() => {});
+        session = null;
+        model++;
+        $("ai-status").textContent = `Pas assez de mémoire pour le modèle précis : passage au modèle ${MODELS[model].name}…`;
+        await frame();
+      }
+    }
+  }
+
   let smallMask = null;
   $("cutout").addEventListener("click", async () => {
     $("cutout").disabled = true;
     try {
-      if (!session) session = await loadModel();
-      busy("l'IA analyse la photo…");
-      $("ai-status").textContent = "Analyse de la photo…";
-      await frame();
       const t0 = performance.now();
-      smallMask = await predictMask();
+      smallMask = await predictWithFallback();
       const t1 = performance.now();
       mask = maskAt(PW, PH, original.data);
       const t2 = performance.now();
@@ -517,7 +537,8 @@ const HALO = 4;
       updateBokeh();
       $("bg-options").classList.add("show");
       if (bgMode === 0) setBg(2);
-      $("ai-status").innerHTML = `Sujet détouré : IA en <b>${fmt((t1 - t0) / 1000, 1)} s</b>, affinage des bords en <b>${fmt(t2 - t1)} ms</b>.`;
+      const light = model > 0 ? ` (modèle ${MODELS[model].name})` : "";
+      $("ai-status").innerHTML = `Sujet détouré${light} : IA en <b>${fmt((t1 - t0) / 1000, 1)} s</b>, affinage des bords en <b>${fmt(t2 - t1)} ms</b>.`;
     } catch (e) {
       $("ai-status").textContent = `Échec du détourage : ${e.message ?? e}`;
     } finally {

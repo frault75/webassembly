@@ -46,7 +46,8 @@ node demo/galaxies/build.mjs
 [`demo/retouche/`](demo/retouche/) : un éditeur photo qui tourne entièrement sur l'appareil. Il n'y a ni serveur, ni compte, ni clé d'API, ni coût à l'usage, et aucune photo n'est envoyée.
 
 - **Réglages en direct** : exposition, contraste, saturation, température, netteté, débruitage et vignette. Ils sont calculés en Rust/WebAssembly (`demo/photo/src/lib.rs`) sur tous les cœurs. Le débruitage (un filtre bilatéral 7 × 7, soit 49 voisins par pixel) est le réglage le plus lourd.
-- **Détourage par IA** : le modèle U²-Net « silueta » (44 Mo, licence Apache 2.0) tourne dans le navigateur grâce à ONNX Runtime Web, lui-même en WebAssembly. Les bords du masque sont ensuite affinés par un filtre guidé en Rust.
+- **Détourage par IA** : le modèle U²-Net « silueta » (44 Mo, licence Apache 2.0) tourne dans le navigateur grâce à ONNX Runtime Web, lui-même en WebAssembly. Les bords du masque sont ensuite affinés par un filtre guidé en Rust. Si l'appareil manque de mémoire, l'éditeur bascule tout seul sur « u2netp », un modèle léger de 5 Mo, moins précis.
+- **iPhone et iPad** : on utilise ONNX Runtime Web 1.18 en mode un seul cœur. Depuis la version 1.19, le moteur réserve d'un coup 4 Go de mémoire partagée, ce que Safari sur iOS refuse (« RangeError: Out of memory », voir [l'issue GitHub](https://github.com/microsoft/onnxruntime/issues/22086)).
 - **Arrière-plans** : flou façon mode portrait (le sujet ne déborde pas dans le flou), transparent (export PNG) ou couleur unie.
 - **Export en pleine résolution** : jusqu'à 16 Mpx sur ordinateur et 8 Mpx sur mobile. Sur téléphone, la photo passe par le menu de partage.
 - **Comparer les moteurs** : le bouton mesure le même rendu en WebAssembly et en JavaScript, sur 1 cœur et sur tous.
@@ -58,10 +59,9 @@ Mesures sur un processeur à 4 cœurs, avec une photo de 12 Mpx (aperçu de 2,6 
 | JavaScript, 1 cœur (une page web classique) | 1,3 à 1,5 s par mouvement de curseur |
 | WebAssembly SIMD, 4 cœurs | 0,1 à 0,15 s |
 
-L'analyse par l'IA prend 2 à 5 s selon l'appareil. Le premier lancement télécharge en plus le modèle (44 Mo), que le navigateur garde ensuite en cache.
+L'analyse par l'IA prend quelques secondes (un seul cœur). Le premier lancement télécharge en plus le modèle (44 Mo), que le navigateur garde ensuite en cache.
 
-**Mise en ligne** : copier le dossier `demo/retouche/` tel quel sur l'hébergement (par FTP, par exemple).
-- Le fichier `.htaccess` fourni règle les serveurs Apache, ce qui permet à l'IA d'utiliser plusieurs cœurs. Sans lui, tout marche quand même, l'IA est juste un peu plus lente.
+**Mise en ligne** : copier le dossier `demo/retouche/` tel quel sur l'hébergement (par FTP, par exemple). Le fichier `.htaccess` fourni indique aux serveurs Apache le bon type pour les fichiers `.wasm` et `.onnx`.
 - Contrairement à la démo des galaxies, cette page ne s'ouvre pas en double-clic : le navigateur refuse de charger le modèle depuis le disque.
 
 Pour reconstruire le dossier, il faut Rust (cible `wasm32-unknown-unknown`), puis :

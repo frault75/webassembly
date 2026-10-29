@@ -15,10 +15,30 @@ async function kernels(name) {
 }
 
 test('retouche/ holds everything a static host needs', () => {
-  for (const f of ['index.html', 'ort.wasm.min.js', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm', '.htaccess']) {
+  for (const f of ['index.html', 'ort.wasm-core.min.js', 'ort-wasm-simd.wasm', 'ort-wasm.wasm', '.htaccess']) {
     assert.ok(statSync(new URL(f, dir)).size > 0, `${f} missing`);
   }
-  assert.ok(statSync(new URL('silueta.onnx', dir)).size > 40e6, 'the cut-out model is missing or truncated');
+  assert.ok(statSync(new URL('silueta.onnx', dir)).size > 40e6, 'the precise cut-out model is missing or truncated');
+  assert.ok(statSync(new URL('u2netp.onnx', dir)).size > 4e6, 'the light cut-out model is missing or truncated');
+});
+
+// iOS refuses the 4 GB shared memory of the multi-threaded AI engine
+// ("RangeError: Out of memory"): the shipped engine must use ordinary memory.
+test('the AI engine shipped does not need a shared memory', () => {
+  for (const f of ['ort-wasm-simd.wasm', 'ort-wasm.wasm']) {
+    const b = readFileSync(new URL(f, dir));
+    let p = 8;
+    const u = () => { let r = 0, s = 0, x; do { x = b[p++]; r += (x & 0x7f) * 2 ** s; s += 7; } while (x & 0x80); return r; };
+    let flags = null;
+    while (p < b.length && flags === null) {
+      const id = b[p++];
+      const size = u();
+      if (id === 5) { u(); flags = b[p]; }
+      p += id === 5 ? 0 : size;
+    }
+    assert.notEqual(flags, null, `${f}: no memory section`);
+    assert.equal(flags & 2, 0, `${f} declares a shared memory`);
+  }
   assert.ok(!html.includes('/*WASM_') && !html.includes('/*KERNEL_JS*/'), 'build placeholders left in index.html');
 });
 

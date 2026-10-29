@@ -4,6 +4,6 @@
   "description": "Build dependencies of the photo demo (ONNX Runtime Web is copied next to the page).",
   "type": "module",
   "devDependencies": {
-    "onnxruntime-web": "1.31.1"
+    "onnxruntime-web": "1.18.0"
   }
 }
