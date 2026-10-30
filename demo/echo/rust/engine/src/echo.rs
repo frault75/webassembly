@@ -131,17 +131,23 @@ pub fn trace(sounds: &mut Vec<Sound>, lv: &Level, spheres: &[Sphere], buckets: &
             used += 1;
             let mut o = s.o;
             let mut d = sphere(rng);
+            let mut aimed = false;
             if targets > 0 && rng.f() < 0.09 {
                 let q = near[rng.int(0, targets as i32 - 1) as usize];
                 let aim = q.c.add(sphere(rng).mul(q.r * rng.f().sqrt())).sub(o);
                 if aim.len() > 0.05 {
                     d = aim.norm();
+                    aimed = true;
                 }
             }
             let mut energy = 1.0f32;
             let mut path = 0.0f32;
             for b in 0..=s.bounces {
                 let Some(h) = cast_in(lv, o, d, s.range - path, spheres, Some(buckets)) else { break };
+                // An aimed ray that meets a wall first would pile its points on one spot of it.
+                if aimed && b == 0 && !(0..1000).contains(&h.who) {
+                    break;
+                }
                 path += h.t;
                 let fall = (1.0 - path / s.range).max(0.0).sqrt();
                 let (refl, rough, bright) = surface(h.mat);
