@@ -50,8 +50,8 @@ impl Game {
         for &(_, i) in &order {
             let e = &self.enemies[i];
             let blink = if e.boss && e.invul > 0.0 && e.t > 3.0 { 0.5 + 0.5 * (t * 30.0).sin().abs() } else { 1.0 };
-            // Hit flash: a sharp pop on small ships, a hint on the big ones (they are hit all the time).
-            let fl = (e.flash / 0.08).min(1.0) * if e.boss || e.kind == crate::enemies::k::BOSS { 0.22 } else if e.size >= 2 { 0.5 } else { 1.0 };
+            // Hit flash: a sharp pop on small ships, a brief blink on the big ones (rationed in damage()).
+            let fl = (e.flash.max(0.0) / 0.08).min(1.0) * if e.boss || e.kind == crate::enemies::k::BOSS { 0.3 } else if e.size >= 2 { 0.5 } else { 1.0 };
             let w = if e.mirror { -e.w } else { e.w };
             let angle = match e.kind {
                 crate::enemies::k::ASTEROIDE | crate::enemies::k::MINE => e.angle,

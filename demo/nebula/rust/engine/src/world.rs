@@ -1027,7 +1027,11 @@ impl Game {
         }
         let d = dmg * (1.0 - e.armor);
         e.hp -= d;
-        e.flash = 0.08;
+        // Small ships pop white on every hit. Big hulls blink at most four times a second, so steady
+        // fire never bleaches their art into a white silhouette.
+        if !(e.boss || e.kind == crate::enemies::k::BOSS || e.size >= 2) || e.flash <= -0.17 {
+            e.flash = 0.08;
+        }
         let col = self.pal.accent;
         let big = e.boss;
         let dead = e.hp <= 0.0;

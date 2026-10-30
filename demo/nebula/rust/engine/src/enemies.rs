@@ -324,7 +324,7 @@ pub fn update(g: &mut Game, dt: f32) {
         }
         let mut e = g.enemies[i].clone();
         e.t += dt;
-        e.flash = (e.flash - dt).max(0.0);
+        e.flash = (e.flash - dt).max(-1.0); // below zero: the cooldown between two flashes on a big hull
         e.invul = (e.invul - dt).max(0.0);
         let col = g.pal.bullets[(i % 3) as usize];
         let mut leave = false;
