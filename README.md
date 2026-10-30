@@ -229,7 +229,8 @@ Causette rassemble aussi les autres démos d'IA, avec le bouton + :
 - **Le son** est synthétisé en direct par un synthétiseur en Rust/WebAssembly dans un AudioWorklet, en binaural : chaque bruit vient de sa direction (devant, derrière, un peu au-dessus), s'étouffe derrière un mur, et la réverbération suit la taille de la salle.
 - **Ce qui a été testé** :
   - des tests automatiques vérifient que chaque labyrinthe est ouvert jusqu'à la sortie et à chaque sceau, que la même graine donne la même partie, qu'un claquement pose ses points sur les murs et dessine les arêtes, que les créatures entendent un bruit fort et pas un murmure, que courir fait plus de bruit que marcher, que la porte reste fermée sans les sceaux, la saisie et le second souffle ;
-  - dans Chromium en mode iPhone (debout et couché) et sur grand écran : les écrans, les commandes, une partie jusqu'à la deuxième profondeur ;
+  - le son, rendu hors ligne dans Chromium avec le vrai AudioWorklet : chaque scène et chaque bruitage, sans saturation ni silence ; une source qui tourne autour de la tête garde ses différences de temps et de niveau entre les oreilles (jusqu'à 0,8 ms et 24 dB) ; la réverbération va de 0,45 s dans un couloir à 3,5 s dans une grande salle ; environ 13 % d'un cœur de processeur dans le pire cas ;
+  - dans Chromium en mode iPhone (debout et couché) et sur grand écran : les écrans, les commandes, une partie jusqu'à la cinquième profondeur et au-delà ;
   - pas encore sur un vrai iPhone.
 
 ## Pourquoi un langage « pour agents IA » ?

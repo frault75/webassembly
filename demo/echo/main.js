@@ -363,7 +363,8 @@ function onEvents(ev, h) {
     const [k, x, y, z, a, b] = ev.subarray(i, i + 6);
     switch (k) {
       case EV.STEP:
-        audio.sfx(STEP_SOUND[a] || "pas_pierre", { az: 0, el: -1.2, dist: 1.2, gain: 0.3 + 0.7 * Math.min(1, b), pitch: 0.94 + Math.random() * 0.12 });
+        // b: 0.2 creeping, 0.5 walking, 1 running (more in water): the synth is set for 0.5 walking, 1.2 running.
+        audio.sfx(STEP_SOUND[a] || "pas_pierre", { az: 0, el: -1.1, dist: 1.3, gain: clamp(b <= 0.5 ? 0.25 + (b - 0.2) * 0.83 : 0.5 + (b - 0.5) * 1.4, 0.15, 1.4), pitch: 0.94 + Math.random() * 0.12 });
         break;
       case EV.THROW:
         audio.sfx("pierre_lancer", near());
@@ -372,7 +373,7 @@ function onEvents(ev, h) {
         audio.sfx(a === 1 ? "pierre_eau" : "pierre_impact", { ...place(x, y, z, h), gain: 0.5 + 0.5 * b, pitch: a === 2 ? 1.3 : a === 3 ? 0.8 : 0.9 + Math.random() * 0.2 });
         break;
       case EV.CLAP:
-        audio.sfx("clap", near({ el: -0.1, dist: 0.5 }));
+        audio.sfx("clap", near({ el: -0.3, dist: 0.6 }));
         $("#b-clap").animate([{ boxShadow: "0 0 40px rgba(191,227,255,0.8)" }, { boxShadow: "0 0 0 rgba(191,227,255,0)" }], 500);
         break;
       case EV.PEBBLE:

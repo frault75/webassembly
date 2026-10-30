@@ -545,8 +545,7 @@ impl Engine {
             match d.lp {
                 LP_SOUFFLE => self.trigger(S_EXPIRE as usize, pos, pitch, gain, em, delay, amb),
                 LP_COURSE => {
-                    for (k, &(t, g)) in [(0.0, 1.0), (0.06, 0.7), (0.14, 0.9), (0.185, 0.6)].iter().enumerate() {
-                        let _ = k;
+                    for &(t, g) in [(0.0, 1.0), (0.06, 0.7), (0.14, 0.9), (0.185, 0.6)].iter() {
                         self.trigger(S_GALOP as usize, pos, pitch, gain * g, em, delay + t * self.sr, amb);
                     }
                     self.trigger(S_GRIFFE as usize, pos, pitch, gain, em, delay + 0.05 * self.sr, amb);
