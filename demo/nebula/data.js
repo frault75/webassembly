@@ -4,7 +4,7 @@ export const SHIPS = [
   { name: "Éclair", role: "Intercepteur", sprite: "joueur_eclair", color: "#4de1ff", price: 0, text: "Deux blasters à cadence folle. Vif, léger, le premier à partir.", stats: { coque: 5, feu: 4, vitesse: 5, bombes: 2 } },
   { name: "Rempart", role: "Canonnière", sprite: "joueur_rempart", color: "#ffb347", price: 300, text: "Blindage lourd, obus massifs, trois bombes en soute. Encaisse ce que les autres esquivent.", stats: { coque: 7, feu: 4, vitesse: 3, bombes: 3 } },
   { name: "Spectre", role: "Furtif", sprite: "joueur_spectre", color: "#b98bff", price: 700, text: "Une lame. Silhouette minuscule, tirs perforants qui traversent les rangs.", stats: { coque: 4, feu: 5, vitesse: 5, bombes: 2 } },
-  { name: "Nova", role: "Prototype", sprite: "joueur_nova", color: "#ff5fd2", price: 1200, text: "Cœur à plasma instable. Ses orbes écrasent tout, sa surcharge dure moitié plus longtemps.", stats: { coque: 5, feu: 5, vitesse: 4, bombes: 2 } },
+  { name: "Nova", role: "Prototype", sprite: "joueur_nova", color: "#ff5fd2", price: 1200, text: "Cœur à plasma instable. Ses orbes écrasent tout, sa surcharge se recharge moitié plus vite.", stats: { coque: 5, feu: 5, vitesse: 4, bombes: 2 } },
 ];
 
 export const SECTORS = [
@@ -13,9 +13,14 @@ export const SECTORS = [
   { name: "La Station", place: "Ruines du chantier Halcyon" },
   { name: "L'Essaim", place: "Le nid de la Reine" },
   { name: "Le Cœur", place: "Au centre de tout" },
+  { name: "Les Glaces", place: "La traîne de la comète Hespéra" },
+  { name: "La Forge", place: "Les fonderies de Vulcain" },
+  { name: "Le Cimetière", place: "L'épave du cuirassé Argo" },
+  { name: "La Tempête", place: "Dans l'œil de Thalassa" },
+  { name: "Le Néant", place: "Au-delà de tout" },
 ];
 
-export const BOSSES = ["Le Concasseur", "La Méduse", "La Forteresse", "La Reine", "Le Cœur"];
+export const BOSSES = ["Le Concasseur", "La Méduse", "La Forteresse", "La Reine", "Le Cœur", "La Comète", "Le Titan", "L'Argo", "L'Orage", "L'Architecte"];
 
 // rarity: 0 commune, 1 rare, 2 exotique. `text(level)` describes the level being taken.
 export const UPGRADES = [
@@ -36,7 +41,7 @@ export const UPGRADES = [
   { name: "Perforant", icon: "ic_perforant", rarity: 1, text: () => "Les tirs traversent un ennemi de plus." },
   { name: "Ricochet", icon: "ic_ricochet", rarity: 1, text: () => "Les tirs rebondissent vers une autre cible." },
   { name: "Propulseurs", icon: "ic_vitesse", rarity: 0, text: () => "Vaisseau et projectiles plus rapides." },
-  { name: "Surcharge", icon: "ic_overdrive", rarity: 1, text: () => "La surcharge dure une seconde de plus." },
+  { name: "Surcharge", icon: "ic_overdrive", rarity: 1, text: () => "La surcharge dure 0,75\u202fs de plus et se recharge plus vite." },
   { name: "Soute", icon: "ic_bombe", rarity: 1, text: () => "Une bombe de plus, soute remplie." },
   { name: "Frôlement", icon: "ic_graze", rarity: 0, text: () => "Frôler les balles rapporte plus, de plus loin." },
   { name: "Arc", icon: "ic_chaine", rarity: 1, text: () => "Les tirs déclenchent des éclairs en chaîne." },

@@ -62,7 +62,12 @@ impl Game {
                 put(&mut lit, e.x, e.y, e.angle - HALF_PI, 10.0, 22.0, S::TourelleCanon, fl, e.glow, WHITE, 1.0);
                 continue;
             }
-            put(&mut lit, e.x, e.y, angle, w, e.h, e.sprite, fl, e.glow * blink, e.tint, 1.0);
+            put(&mut lit, e.x, e.y, angle, w, e.h, e.sprite, fl, e.glow * blink, e.tint, e.alpha);
+            // The shield frigate's shield, in front of it while it is up.
+            if e.kind == crate::enemies::k::GARDIEN && e.armor > 0.5 {
+                let c = self.pal.accent;
+                put(&mut add, e.x, e.y + 22.0, 0.0, 86.0, 44.0, S::Bouclier, 0.0, 0.0, c, 0.42 + 0.08 * (t * 5.0 + e.x).sin());
+            }
             // A soft glow under the big ones.
             if e.boss {
                 let c = self.pal.accent;
@@ -189,6 +194,27 @@ impl Game {
         }
 
         // Chain lightning: jagged lines.
+        // Live wires between enemies: thick, jittering lightning.
+        for l in &self.links {
+            let steps = 8;
+            let (mut px, mut py) = (l.x0, l.y0);
+            let mut r = Rng::new((l.x0 * 7.0 + l.y1 * 11.0 + (t * 24.0).floor()) as u64);
+            for s in 1..=steps {
+                let k = s as f32 / steps as f32;
+                let (mut nx, mut ny) = (lerp(l.x0, l.x1, k), lerp(l.y0, l.y1, k));
+                if s < steps {
+                    nx += r.range(-5.0, 5.0);
+                    ny += r.range(-5.0, 5.0);
+                }
+                let (mx, my) = ((px + nx) / 2.0, (py + ny) / 2.0);
+                let seg = len(nx - px, ny - py);
+                let ang = (ny - py).atan2(nx - px) - HALF_PI;
+                put(&mut add, mx, my, ang, l.width * 3.0, seg + 8.0, S::Lueur, 0.0, 0.0, l.col, 0.55);
+                put(&mut add, mx, my, ang, l.width * 0.6, seg + 2.0, S::TirRail, 0.0, 1.0, l.col.mix(WHITE, 0.6), 1.0);
+                px = nx;
+                py = ny;
+            }
+        }
         for a in &self.arcs {
             let steps = 6;
             let mut px = a.x0;

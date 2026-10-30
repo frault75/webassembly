@@ -19,10 +19,21 @@ const MAX_WAVES = 8;
 // The look of each sector's sky.
 export const SKIES = [
   { deep: [0.010, 0.013, 0.028], a: [1.0, 0.55, 0.25], b: [0.15, 0.55, 0.62], c: [1.0, 0.7, 0.4], amount: 0.8, planet: [0.86, 0.3, 120.0, 1.0], planetCol: [0.95, 0.55, 0.3], rings: 1, station: 0, veins: 0, sun: 0, dust: 1.0 },
-  { deep: [0.014, 0.008, 0.03], a: [0.95, 0.3, 0.8], b: [0.25, 0.45, 1.0], c: [0.7, 0.55, 1.0], amount: 0.95, planet: [0.0, 0.0, 1.0, 0.0], planetCol: [0.4, 0.3, 0.9], rings: 0, station: 0, veins: 0, sun: 0, dust: 0.7 },
+  // La Nébuleuse: violet and blue, darker than it was (players lost the bullets in a bright pink mist).
+  { deep: [0.010, 0.008, 0.026], a: [0.42, 0.2, 0.78], b: [0.14, 0.32, 0.9], c: [0.45, 0.45, 0.95], amount: 0.6, planet: [0.0, 0.0, 1.0, 0.0], planetCol: [0.4, 0.3, 0.9], rings: 0, station: 0, veins: 0, sun: 0, dust: 0.9 },
   { deep: [0.009, 0.011, 0.018], a: [1.0, 0.38, 0.18], b: [0.3, 0.38, 0.55], c: [1.0, 0.6, 0.35], amount: 0.6, planet: [0.12, 0.62, 170.0, 1.0], planetCol: [0.35, 0.42, 0.6], rings: 0, station: 1, veins: 0, sun: 0, dust: 0.5 },
   { deep: [0.008, 0.018, 0.014], a: [0.35, 0.95, 0.45], b: [0.55, 0.3, 0.95], c: [0.3, 1.0, 0.8], amount: 0.95, planet: [0.9, 0.15, 70.0, 1.0], planetCol: [0.45, 0.85, 0.4], rings: 0, station: 0, veins: 1, sun: 0, dust: 0.8 },
   { deep: [0.02, 0.012, 0.026], a: [1.0, 0.75, 0.4], b: [0.65, 0.45, 1.0], c: [1.0, 0.55, 0.75], amount: 0.9, planet: [0.0, 0.0, 1.0, 0.0], planetCol: [1.0, 0.85, 0.5], rings: 0, station: 0, veins: 0, sun: 1, dust: 0.85 },
+  // Les Glaces: the comet's head shines at the top, an ice giant with rings below.
+  { deep: [0.006, 0.012, 0.03], a: [0.45, 0.75, 1.0], b: [0.2, 0.35, 0.8], c: [0.85, 0.95, 1.0], amount: 0.5, planet: [0.18, 0.7, 130.0, 1.0], planetCol: [0.55, 0.8, 1.0], rings: 1, station: 0, veins: 0, sun: 1, dust: 1.2 },
+  // La Forge: a lava world, foundry girders crossing the sky.
+  { deep: [0.018, 0.007, 0.004], a: [1.0, 0.32, 0.08], b: [0.45, 0.12, 0.06], c: [1.0, 0.62, 0.2], amount: 0.55, planet: [0.88, 0.45, 150.0, 1.0], planetCol: [1.0, 0.38, 0.12], rings: 0, station: 1, veins: 0, sun: 0, dust: 0.7 },
+  // Le Cimetière: green mist, wrecks far away, nothing alive.
+  { deep: [0.005, 0.012, 0.010], a: [0.2, 0.65, 0.45], b: [0.3, 0.36, 0.42], c: [0.45, 1.0, 0.7], amount: 0.42, planet: [0.0, 0.0, 1.0, 0.0], planetCol: [0.3, 0.5, 0.4], rings: 0, station: 1, veins: 1, sun: 0, dust: 0.5 },
+  // La Tempête: inside a gas giant, lightning in the clouds.
+  { deep: [0.012, 0.008, 0.03], a: [0.5, 0.3, 1.0], b: [0.22, 0.32, 0.85], c: [1.0, 0.88, 0.45], amount: 0.65, planet: [0.5, 1.05, 300.0, 1.0], planetCol: [0.5, 0.38, 0.85], rings: 0, station: 0, veins: 0, sun: 0, dust: 0.9, storm: 1 },
+  // Le Néant: almost nothing, one far light.
+  { deep: [0.004, 0.004, 0.006], a: [0.65, 0.58, 0.5], b: [0.22, 0.22, 0.32], c: [1.0, 0.86, 0.56], amount: 0.32, planet: [0.0, 0.0, 1.0, 0.0], planetCol: [1.0, 1.0, 1.0], rings: 0, station: 0, veins: 0, sun: 1, dust: 0.3 },
 ];
 
 const VERT_FULL = `#version 300 es
@@ -41,7 +52,7 @@ uniform vec4 u_view;       // scale, ox, oy (canvas pixels), canvas height
 uniform float u_scroll, u_time, u_amount, u_dust;
 uniform vec3 u_deep, u_a, u_b, u_c, u_planetCol;
 uniform vec4 u_planet;     // x, y (playfield 0..1), radius (world units), on
-uniform float u_rings, u_station, u_veins, u_sun;
+uniform float u_rings, u_station, u_veins, u_sun, u_storm, u_decor;
 uniform float u_look;      // player x offset for parallax
 uniform vec2 u_seed;       // where in the noise this sector's sky is
 const mat2 ROT = mat2(1.6, 1.2, -1.2, 1.6);
@@ -73,6 +84,14 @@ void main() {
   col += tint * cloud * cloud * 0.42 * u_amount;
   col += mix(tint, u_c, 0.4) * cloud * fil * 0.5 * u_amount;
   col += mix(u_c, vec3(1.0), 0.3) * pow(cloud * fil, 3.0) * 0.8 * u_amount;
+  // Lightning inside the clouds: whole masses flash for an instant.
+  if (u_storm > 0.5) {
+    float beat = floor(u_time * 1.7);
+    float strike = step(0.82, hash(vec2(beat, 3.1))) * exp(-fract(u_time * 1.7) * 9.0);
+    vec2 at = vec2(hash(vec2(beat, 7.7)), hash(vec2(beat, 1.3))) * vec2(360.0, 640.0);
+    float near = exp(-length(world - at) / 260.0);
+    col += u_c * cloud * strike * near * 0.9;
+  }
   // Dark dust lanes in front of the glow.
   float dust = smoothstep(0.5, 0.78, fbm(P * 1.7 + w1 * 1.6 + 11.0));
   col *= 1.0 - dust * 0.75 * u_dust * (0.4 + 0.6 * cloud);
@@ -138,7 +157,8 @@ void main() {
     float joint = step(length(vec2(fract(r.x / 176.0) - 0.5, y / 176.0 + 0.125) * vec2(176.0, 176.0)), 2.2) * gap;
     col += vec3(1.0, 0.18, 0.1) * joint * (0.6 + 0.6 * sin(u_time * 2.0 + floor(r.x / 176.0)));
   }
-  o = vec4(col, 1.0);
+  // The player's setting: a calmer sky keeps the bullets readable.
+  o = vec4(mix(u_deep, col, u_decor), 1.0);
 }`;
 
 // ---------- stars ----------
@@ -182,7 +202,7 @@ out vec4 o;
 uniform sampler2D u_gas, u_noise;
 uniform vec4 u_view;
 uniform vec2 u_canvas, u_res;
-uniform float u_time, u_scroll, u_shakeX, u_shakeY;
+uniform float u_time, u_scroll, u_shakeX, u_shakeY, u_decor;
 void main() {
   vec2 cpx = vec2(v_uv.x, 1.0 - v_uv.y) * u_canvas - vec2(u_shakeX, u_shakeY);
   vec2 world = (cpx - u_view.yz) / u_view.x;
@@ -195,6 +215,8 @@ void main() {
   float d2 = texture(u_noise, nuv * 2.7 - vec2(0.0, u_time * 0.02)).b;
   float detail = 0.45 + 0.9 * d1 * d2 * 2.0;
   vec3 c = g.rgb * g.rgb * 1.0 * detail;
+  // A soft ceiling: thick gas glows but never turns into a white sheet the bullets vanish in.
+  c = c / (1.0 + 1.6 * max(c.r, max(c.g, c.b))) * u_decor;
   float edge = smoothstep(0.0, 0.04, uv.x) * smoothstep(1.0, 0.96, uv.x);
   o = vec4(c * edge, 0.0);
 }`;
@@ -729,6 +751,8 @@ export class Renderer {
     gl.uniform1f(p.u.u_station, sky.station);
     gl.uniform1f(p.u.u_veins, sky.veins);
     gl.uniform1f(p.u.u_sun, sky.sun);
+    gl.uniform1f(p.u.u_storm, sky.storm || 0);
+    gl.uniform1f(p.u.u_decor, this.decor ?? 1);
     gl.uniform1f(p.u.u_look, look);
     gl.uniform2f(p.u.u_seed, (f.sector * 3.17) % 8, (f.sector * 5.71 + f.loop * 2.3) % 8);
     gl.bindVertexArray(this.vaoFull);
@@ -758,6 +782,7 @@ export class Renderer {
       gl.uniform2f(p.u.u_canvas, T.w, T.h);
       gl.uniform1f(p.u.u_time, f.time);
       gl.uniform1f(p.u.u_scroll, f.scroll);
+      gl.uniform1f(p.u.u_decor, 0.55 + 0.45 * (this.decor ?? 1));
       gl.uniform1f(p.u.u_shakeX, shake[0]);
       gl.uniform1f(p.u.u_shakeY, shake[1]);
       gl.bindVertexArray(this.vaoFull);

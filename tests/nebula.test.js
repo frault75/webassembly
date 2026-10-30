@@ -42,8 +42,8 @@ test('the page and the engine agree on the upgrades, the sectors and the bosses'
     for (let l = 1; l <= Math.min(e.max(id), 6); l++) assert.ok(UPGRADES[id].text(l).length > 10);
   }
   assert.equal(e.max(UPGRADES.length), 0, 'the engine knows an upgrade the page does not');
-  assert.equal(SECTORS.length, 5);
-  assert.equal(BOSSES.length, 5);
+  assert.equal(SECTORS.length, 10);
+  assert.equal(BOSSES.length, 10);
 });
 
 // A pilot that weaves across the bottom of the screen, bombs now and then, and takes every upgrade it is offered.
@@ -91,7 +91,7 @@ test('the first sector brings waves, levels, and its boss', () => {
 });
 
 test('every weapon at once, in every sector, keeps the world finite', () => {
-  for (let sector = 1; sector < 5; sector++) {
+  for (let sector = 1; sector < 10; sector++) {
     const e = fresh();
     e.init(7 + sector, sector % 4, sector, false);
     for (let id = 0; id < UPGRADES.length; id++) for (let l = 0; l < Math.min(e.max(id), 6); l++) e.upgrade(id);
@@ -110,7 +110,7 @@ test('every weapon at once, in every sector, keeps the world finite', () => {
 });
 
 test('every boss can be beaten: its death clears the sector', () => {
-  for (let sector = 0; sector < 5; sector++) {
+  for (let sector = 0; sector < 10; sector++) {
     const e = fresh();
     e.init(40 + sector, 0, sector, false);
     // A well-armed ship (damage, multishot, piercing, hull, shield) so the test is about the boss, not the pilot.
@@ -131,13 +131,44 @@ test('every boss can be beaten: its death clears the sector', () => {
   }
 });
 
-test('a cleared sector leads to the next, and the fifth loops back harder', () => {
+test('a cleared sector leads to the next, and the tenth loops back harder', () => {
   const e = fresh();
   e.init(5, 0, 4, false);
+  e.step(1 / 60);
+  e.nextSector();
+  e.step(1 / 60);
+  assert.equal(e.hud()[HUD.sector], 5);
+  assert.equal(e.hud()[HUD.loop], 0);
+  e.init(5, 0, 9, false);
   e.step(1 / 60);
   e.nextSector();
   e.step(1 / 60);
   const h = e.hud();
   assert.equal(h[HUD.sector], 0);
   assert.equal(h[HUD.loop], 1);
+});
+
+test('the bosses cannot be learned by heart: their lasers sweep one way or the other', () => {
+  // The Fortress (3), the Heart (5), the Comet (6), the Titan (7) and the Architect (10) sweep lasers.
+  for (const sector of [2, 4, 5, 6, 9]) {
+    const sweeps = new Set();
+    for (let seed = 1; seed <= 6 && sweeps.size < 2; seed++) {
+      const e = fresh();
+      e.init(100 + seed * 7 + sector, 0, sector, false);
+      for (const [id, n] of [[10, 3], [23, 4]]) for (let l = 0; l < n; l++) e.upgrade(id);
+      e.step(1 / 60);
+      e.skipToBoss();
+      for (let f = 0; f < 60 * 30; f++) {
+        if (f === 60 * 5) e.bossLife(0.5);
+        if (f === 60 * 15) e.bossLife(0.2);
+        e.input(0, 180, 560, 0);
+        e.step(1 / 60);
+        for (let i = 0; i < e.w.laser_count(); i++) {
+          const s = e.w.laser_sweep(i);
+          if (Math.abs(s) > 0.01) sweeps.add(Math.sign(s));
+        }
+      }
+    }
+    assert.equal(sweeps.size, 2, `sector ${sector + 1}: the lasers always sweep the same way`);
+  }
 });

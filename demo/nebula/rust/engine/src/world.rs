@@ -30,6 +30,10 @@ sprites! {
     Boss1Corps = "boss1_corps", Boss1Bras = "boss1_bras", Boss2Cloche = "boss2_cloche", Boss2Tentacule = "boss2_tentacule", Boss2Noyau = "boss2_noyau",
     Boss3Noyau = "boss3_noyau", Boss3Anneau = "boss3_anneau", Boss3Tourelle = "boss3_tourelle", Boss4Corps = "boss4_corps", Boss4Aile = "boss4_aile",
     Boss5Oeil = "boss5_oeil", Boss5Petale = "boss5_petale",
+    Boss6Noyau = "boss6_noyau", Boss6Eclat = "boss6_eclat", Boss7Corps = "boss7_corps", Boss7Marteau = "boss7_marteau",
+    Boss8Coque = "boss8_coque", Boss8Tourelle = "boss8_tourelle", Boss9Noyau = "boss9_noyau", Boss9Anneau = "boss9_anneau", Boss9Pylone = "boss9_pylone",
+    Boss10Masque = "boss10_masque", Boss10Main = "boss10_main",
+    Lancier = "lancier", Gardien = "gardien", Fantome = "fantome", Foudre = "foudre",
     Cristal = "cristal", Reparation = "reparation", BombeBonus = "bombe_bonus", OrbeXp = "orbe_xp",
     TirBlaster = "tir_blaster", TirLourd = "tir_lourd", TirRail = "tir_rail", Missile = "missile", Plasma = "plasma", Eclat = "eclat",
     BalleRonde = "balle_ronde", BalleAiguille = "balle_aiguille", BalleEtoile = "balle_etoile", BalleAnneau = "balle_anneau", BalleLosange = "balle_losange",
@@ -108,6 +112,7 @@ pub struct Enemy {
     pub mirror: bool,
     pub z: f32,
     pub hits_bullets: bool,
+    pub alpha: f32, // see-through when it fades (ghosts): it cannot be hit or touched then
 }
 
 impl Enemy {
@@ -152,6 +157,7 @@ impl Enemy {
             mirror: false,
             z: 0.0,
             hits_bullets: true,
+            alpha: 1.0,
         }
     }
 }
@@ -506,6 +512,20 @@ pub struct Arc {
     pub col: Rgb,
 }
 
+// A live wire of lightning between two enemies: it hurts like a laser, for as long as both live.
+#[derive(Clone, Copy)]
+pub struct Link {
+    pub x0: f32,
+    pub y0: f32,
+    pub x1: f32,
+    pub y1: f32,
+    pub width: f32,
+    pub col: Rgb,
+}
+
+// How many sectors before the game loops back to the first, harder.
+pub const SECTORS: usize = 10;
+
 // The colours of a sector: enemy bullets, gas, accents.
 #[derive(Clone, Copy)]
 pub struct Palette {
@@ -514,12 +534,24 @@ pub struct Palette {
     pub accent: Rgb,
 }
 
-pub const PALETTES: [Palette; 5] = [
+// Bullets are chosen to stand out from that sector's sky and gas.
+pub const PALETTES: [Palette; SECTORS] = [
     Palette { bullets: [hex(0xff8a3d), hex(0xff3d5a), hex(0xffd25a)], gas: [hex(0xff8a3d), hex(0x2fb8b0), hex(0xc0603a)], accent: hex(0xffb347) },
-    Palette { bullets: [hex(0xff4fd8), hex(0x3de8ff), hex(0xb45cff)], gas: [hex(0xff4fd8), hex(0x3d9bff), hex(0x8a4dff)], accent: hex(0x3de8ff) },
+    // La Nébuleuse: deep violet and blue gas (no more pink mist), bright pink, cyan and yellow bullets.
+    Palette { bullets: [hex(0xff6ad5), hex(0x5ff0ff), hex(0xffe86a)], gas: [hex(0x5a2a9a), hex(0x2a5aff), hex(0x2aa0c0)], accent: hex(0x5ff0ff) },
     Palette { bullets: [hex(0xff4040), hex(0xffb030), hex(0xffe6d0)], gas: [hex(0xff4a2a), hex(0xff9a2a), hex(0x6a7aa0)], accent: hex(0xff6a3a) },
     Palette { bullets: [hex(0x9dff4a), hex(0xb45cff), hex(0x4affc8)], gas: [hex(0x7aff4a), hex(0x9a4dff), hex(0x2affb0)], accent: hex(0x9dff4a) },
     Palette { bullets: [hex(0xffd25a), hex(0xfff2d0), hex(0xc58bff)], gas: [hex(0xffc04a), hex(0xc58bff), hex(0xff7ab8)], accent: hex(0xffd25a) },
+    // Les Glaces: cold gas, warm bullets.
+    Palette { bullets: [hex(0xffb84a), hex(0xff6a8a), hex(0xfff0b0)], gas: [hex(0x2a6ab8), hex(0x5ac8ff), hex(0x7a6aff)], accent: hex(0x9ff6ff) },
+    // La Forge: embers in the gas, white-hot and cyan bullets.
+    Palette { bullets: [hex(0xfff06a), hex(0x4ad8ff), hex(0xffffff)], gas: [hex(0xff5a1a), hex(0x8a2a10), hex(0xffa040)], accent: hex(0xff7a2a) },
+    // Le Cimetière: ghost green gas, green, blood and pale bullets.
+    Palette { bullets: [hex(0x9aff6a), hex(0xff4a6a), hex(0xe6f2ff)], gas: [hex(0x1a9a6a), hex(0x2a4a46), hex(0x4a7a6a)], accent: hex(0x6aff9a) },
+    // La Tempête: violet storm, lightning-yellow and white bullets.
+    Palette { bullets: [hex(0xffe04a), hex(0xc88aff), hex(0xffffff)], gas: [hex(0x4a2ab8), hex(0x2a4ab8), hex(0x8a6a2a)], accent: hex(0xffe04a) },
+    // Le Néant: almost nothing; gold, white and red bullets.
+    Palette { bullets: [hex(0xffd27a), hex(0xffffff), hex(0xff4a5a)], gas: [hex(0x6a5a3a), hex(0x3a3a4a), hex(0x3a2a4a)], accent: hex(0xffd27a) },
 ];
 
 pub const HUD_LEN: usize = 48;
@@ -540,6 +572,8 @@ pub struct Game {
     pub lasers: Vec<Laser>,
     pub holes: Vec<Hole>,
     pub arcs: Vec<Arc>,
+    pub links: Vec<Link>,
+    pub pull: (f32, f32), // a force on the player's ship this tick (the last boss's singularity)
     pub player: Player,
     pub events: Vec<f32>,
     pub hud: [f32; HUD_LEN],
@@ -595,6 +629,8 @@ impl Game {
             lasers: Vec::with_capacity(32),
             holes: Vec::with_capacity(4),
             arcs: Vec::with_capacity(64),
+            links: Vec::with_capacity(16),
+            pull: (0.0, 0.0),
             player: Player::new(ship),
             events: Vec::with_capacity(1024),
             hud: [0.0; HUD_LEN],
@@ -615,7 +651,7 @@ impl Game {
             scroll_speed: 46.0,
             sector,
             loop_n: 0,
-            pal: PALETTES[sector % 5],
+            pal: PALETTES[sector % SECTORS],
             dir: crate::director::Director::new(),
             boss_slot: -1,
             boss_id: 0,
@@ -639,7 +675,7 @@ impl Game {
 
     pub fn start_sector(&mut self, sector: usize) {
         self.sector = sector;
-        self.pal = PALETTES[sector % 5];
+        self.pal = PALETTES[sector % SECTORS];
         self.dir.start(sector, &mut self.rng);
         self.state = if self.attract { 3 } else { 0 };
         self.boss_slot = -1;
@@ -718,8 +754,9 @@ impl Game {
     }
 
     pub fn bullet_speed(&self) -> f32 {
-        // Faster with each sector and each loop.
-        1.0 + 0.06 * self.sector as f32 + 0.12 * self.loop_n as f32
+        // Faster with each sector and each loop (gentler past the fifth: those get denser instead).
+        let s = self.sector as f32;
+        1.0 + 0.06 * s.min(4.0) + 0.035 * (s - 4.0).max(0.0) + 0.12 * self.loop_n as f32
     }
 
     // ---------- the loop ----------
@@ -783,6 +820,8 @@ impl Game {
             crate::director::attract(self, dt);
         }
         crate::player::update(self, dt);
+        self.links.clear();
+        self.pull = (0.0, 0.0);
         crate::enemies::update(self, dt);
         self.update_bullets(dt);
         self.update_lasers(dt);
@@ -1028,7 +1067,7 @@ impl Game {
         p.combo_t = 2.5;
         p.mult = (p.mult + 0.05 + 0.1 * size as f32).min(16.0);
         p.score += (e.score * p.mult) as f64;
-        let od_gain = 0.012 * (1.0 + size as f32 * 2.0) * (1.0 + 0.25 * p.lv[crate::player::up::OVERDRIVE] as f32) * if p.ship == 3 { 1.5 } else { 1.0 };
+        let od_gain = 0.0085 * (1.0 + size as f32 * 2.0) * (1.0 + 0.25 * p.lv[crate::player::up::OVERDRIVE] as f32) * if p.ship == 3 { 1.5 } else { 1.0 };
         let was_ready = p.od >= 1.0;
         p.od = (p.od + od_gain).min(1.0);
         if !was_ready && p.od >= 1.0 && p.od_time <= 0.0 {
@@ -1117,7 +1156,9 @@ impl Game {
         if size >= 1 {
             self.waves.push(Wave { x, y, t: 0.0, max: 0.45 + 0.1 * s, size: 50.0 * s, strength: 0.6 + 0.2 * s });
         }
-        self.fluid.splat(Splat { x, y, r: 10.0 * s, fx: 0.0, fy: 0.0, rgb: [col.0 * 1.2 * s, col.1 * 1.2 * s, col.2 * 1.2 * s], swirl: self.fx_rng.range(-60.0, 60.0), inward: -140.0 * s.sqrt() });
+        // Smoke in the gas, not too bright: big fights used to leave clouds the bullets hid in.
+        let k = 0.7 * s.sqrt();
+        self.fluid.splat(Splat { x, y, r: 10.0 * s, fx: 0.0, fy: 0.0, rgb: [col.0 * k, col.1 * k, col.2 * k], swirl: self.fx_rng.range(-60.0, 60.0), inward: -140.0 * s.sqrt() });
         self.shake = self.shake.max(1.5 * s);
         if size >= 2 {
             self.hitstop = self.hitstop.max(0.05);
@@ -1232,6 +1273,18 @@ impl Game {
                 hit = true;
             }
         }
+        // Live wires of lightning.
+        if self.player.invul <= 0.0 {
+            for l in self.links.iter() {
+                let (dx, dy) = (l.x1 - l.x0, l.y1 - l.y0);
+                let len2 = (dx * dx + dy * dy).max(1e-3);
+                let k = clamp(((px - l.x0) * dx + (py - l.y0) * dy) / len2, 0.0, 1.0);
+                let (cx, cy) = (l.x0 + dx * k, l.y0 + dy * k);
+                if (px - cx).powi(2) + (py - cy).powi(2) < (l.width * 0.5 + hit_r).powi(2) {
+                    hit = true;
+                }
+            }
+        }
         // Bodies of enemies.
         if self.player.invul <= 0.0 {
             for e in self.enemies.iter() {
@@ -1301,9 +1354,8 @@ impl Game {
                     None => l.t = l.charge + l.dur,
                 }
             }
-            if l.t > l.charge {
-                l.angle += l.sweep * dt;
-            }
+            // While it charges, the beam already leans a little the way it will sweep: a tell.
+            l.angle += l.sweep * dt * if l.t > l.charge { 1.0 } else { 0.12 };
             if l.t >= l.charge + l.dur {
                 self.lasers.swap_remove(i);
                 continue;

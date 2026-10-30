@@ -17,7 +17,9 @@ const params = new URLSearchParams(location.search);
 // ---------------------------------------------------------------- saving
 
 const SAVE_KEY = "nebula.v1";
-const DEFAULTS = { credits: 0, best: 0, ship: 0, unlocked: [true, false, false, false], musique: 70, effets: 85, sensibilite: 120, qualite: "auto", jour: { date: "", best: 0 }, parties: 0, vuConsigne: false, record: { secteur: 0 } };
+const DEFAULTS = { credits: 0, best: 0, ship: 0, unlocked: [true, false, false, false], musique: 70, effets: 85, sensibilite: 120, qualite: "auto", decor: "doux", jour: { date: "", best: 0 }, parties: 0, vuConsigne: false, record: { secteur: 0 } };
+// How bright the sky and the gas are: the softer, the easier the bullets are to read.
+const DECOR = { vif: 1, doux: 0.72, sombre: 0.45 };
 const save = (() => {
   try {
     return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SAVE_KEY) || "{}") };
@@ -135,7 +137,7 @@ function toTitle() {
   choosing = null;
   run = null;
   setTimeScale(1, true);
-  const sector = params.has("secteur") ? Number(params.get("secteur")) % 5 : Math.floor(Math.random() * 5);
+  const sector = params.has("secteur") ? Number(params.get("secteur")) % SECTORS.length : Math.floor(Math.random() * SECTORS.length);
   engine.init(seedNow(), save.ship, sector, true);
   engine.step(0);
   $(".val-record").textContent = fmt(save.best);
@@ -154,7 +156,7 @@ function toTitle() {
 function startRun(daily = false) {
   const seed = daily ? dailySeed() : params.has("graine") ? Number(params.get("graine")) : seedNow();
   run = { seed, daily, ship: save.ship, sector: 0, loop: 0, cleared: 0, taken: [], rng: mulberry(seed ^ 0x5bd1e995) };
-  const first = params.has("depart") ? Number(params.get("depart")) % 5 : 0;
+  const first = params.has("depart") ? Number(params.get("depart")) % SECTORS.length : 0;
   engine.init(seed, run.ship, first, false);
   engine.step(0);
   const h = engine.hud();
@@ -348,7 +350,7 @@ function endRun(abandon = false) {
   save.best = Math.max(save.best, score);
   save.credits += gain;
   save.parties++;
-  save.record.secteur = Math.max(save.record.secteur, h[HUD.sector] + 5 * h[HUD.loop]);
+  save.record.secteur = Math.max(save.record.secteur, h[HUD.sector] + SECTORS.length * h[HUD.loop]);
   if (run.daily) {
     if (save.jour.date !== today()) save.jour = { date: today(), best: 0 };
     save.jour.best = Math.max(save.jour.best, score);
@@ -440,6 +442,14 @@ for (const r of $$("input[data-reglage]")) {
     audio.setVolumes({ music: save.musique / 100, sfx: save.effets / 100 });
     if (k === "effets") audio.sfx("survol");
     store();
+  });
+}
+for (const b of $$("[data-reglage=decor] button")) {
+  b.addEventListener("click", () => {
+    save.decor = b.dataset.v;
+    store();
+    for (const o of $$("[data-reglage=decor] button")) o.classList.toggle("actif", o === b);
+    renderer.decor = DECOR[save.decor] ?? 0.72;
   });
 }
 for (const b of $$("[data-reglage=qualite] button")) {
@@ -1067,9 +1077,11 @@ async function boot() {
     $("#scene").addEventListener("webglcontextrestored", () => {
       renderer = new Renderer($("#scene"), { atlas, names: engine.names });
       renderer.noGas = params.has("sansgaz");
+      renderer.decor = DECOR[save.decor] ?? 0.72;
       resize();
     });
     renderer.noGas = params.has("sansgaz");
+    renderer.decor = DECOR[save.decor] ?? 0.72;
     quality.scale = maxScale();
     resize();
     audio = await audioPromise;

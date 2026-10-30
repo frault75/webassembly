@@ -185,13 +185,13 @@ impl Player {
     }
 
     pub fn damage_mult(&self) -> f32 {
-        (1.0 + 0.18 * self.lv[up::DEGATS] as f32) * if self.od_time > 0.0 { 1.6 } else { 1.0 }
+        (1.0 + 0.18 * self.lv[up::DEGATS] as f32) * if self.od_time > 0.0 { 1.35 } else { 1.0 }
     }
 
     pub fn graze(&mut self, n: i32) {
         let k = 1.0 + 0.6 * self.lv[up::GRAZE] as f32;
         self.grazes += n as u32;
-        self.od = (self.od + 0.004 * n as f32 * k).min(1.0);
+        self.od = (self.od + 0.003 * n as f32 * k).min(1.0);
         self.xp += 0.15 * n as f32 * k;
         self.score += (5.0 * n as f32 * self.mult) as f64;
     }
@@ -221,6 +221,7 @@ pub fn apply(g: &mut Game, id: usize) {
 
 pub fn update(g: &mut Game, dt: f32) {
     let attract = g.attract;
+    let pull = g.pull;
     {
         let p = &mut g.player;
         if !p.alive {
@@ -250,8 +251,8 @@ pub fn update(g: &mut Game, dt: f32) {
         };
         p.vx = nvx;
         p.vy = nvy;
-        p.x = clamp(p.x + p.vx * dt, 12.0, W - 12.0);
-        p.y = clamp(p.y + p.vy * dt, 40.0, H - 24.0);
+        p.x = clamp(p.x + (p.vx + pull.0) * dt, 12.0, W - 12.0);
+        p.y = clamp(p.y + (p.vy + pull.1) * dt, 40.0, H - 24.0);
         p.bank = approach(p.bank, clamp(p.vx / 500.0, -1.0, 1.0), dt * 6.0);
         // Shield points come back with time.
         if p.shield < p.max_shield() {
@@ -288,7 +289,8 @@ pub fn update(g: &mut Game, dt: f32) {
         g.player.od_pressed = false;
         if g.player.od >= 1.0 && g.player.od_time <= 0.0 {
             g.player.od = 0.0;
-            g.player.od_time = 6.0 + 1.0 * g.player.lv[up::OVERDRIVE] as f32;
+            // Shorter and softer than it was: it was winning fights on its own.
+            g.player.od_time = 4.5 + 0.75 * g.player.lv[up::OVERDRIVE] as f32;
             g.slowmo = 0.35;
             g.flash = 0.5;
             let (x, y) = (g.player.x, g.player.y);
@@ -344,7 +346,7 @@ fn engine_trail(g: &mut Game, dt: f32) {
 fn fire(g: &mut Game, dt: f32) {
     let p = &mut g.player;
     let od = p.od_time > 0.0;
-    p.fire_t -= dt * (1.0 + 0.16 * p.lv[up::CADENCE] as f32) * if od { 1.8 } else { 1.0 };
+    p.fire_t -= dt * (1.0 + 0.16 * p.lv[up::CADENCE] as f32) * if od { 1.5 } else { 1.0 };
     if p.fire_t > 0.0 {
         return;
     }

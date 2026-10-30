@@ -91,12 +91,12 @@ pub extern "C" fn upgrade_max(id: u32) -> u32 {
     player::MAX_LEVEL.get(id as usize).copied().unwrap_or(0) as u32
 }
 
-// After a sector is cleared: the next one (after the fifth, a harder loop).
+// After a sector is cleared: the next one (after the tenth, a harder loop).
 #[no_mangle]
 pub extern "C" fn next_sector() {
     let g = game();
     let mut s = g.sector + 1;
-    if s >= 5 {
+    if s >= world::SECTORS {
         s = 0;
         g.loop_n += 1;
     }
@@ -112,6 +112,16 @@ pub extern "C" fn skip_to_boss() {
         g.dir.phase = 1;
         g.dir.warn_t = 0.05;
     }
+}
+
+// For tests: the lasers on screen and which way each one sweeps.
+#[no_mangle]
+pub extern "C" fn laser_count() -> u32 {
+    game().lasers.len() as u32
+}
+#[no_mangle]
+pub extern "C" fn laser_sweep(i: u32) -> f32 {
+    game().lasers.get(i as usize).map_or(0.0, |l| l.sweep)
 }
 
 // For tests: sets the boss's life to a fraction of its maximum.

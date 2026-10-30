@@ -20,6 +20,10 @@ pub mod k {
     pub const SENTINELLE: u8 = 12;
     pub const ESSAIM: u8 = 13;
     pub const ASTEROIDE: u8 = 14;
+    pub const LANCIER: u8 = 15;
+    pub const GARDIEN: u8 = 16;
+    pub const FANTOME: u8 = 17;
+    pub const FOUDRE: u8 = 18;
     pub const BOSS: u8 = 20; // bosses and their parts
 }
 
@@ -51,7 +55,11 @@ pub mod f {
     pub const ESSAIM: u8 = 10;
     pub const ASTEROIDES: u8 = 11;
     pub const SPIRALE_DRONES: u8 = 12;
-    pub const N: usize = 13;
+    pub const LANCIERS: u8 = 13;
+    pub const GARDIEN: u8 = 14;
+    pub const FANTOMES: u8 = 15;
+    pub const FOUDRES: u8 = 16;
+    pub const N: usize = 17;
 }
 
 pub fn formation(g: &mut Game, which: u8) {
@@ -200,6 +208,75 @@ pub fn formation(g: &mut Game, which: u8) {
                 e.credits = if big { 4.0 } else { 1.0 };
                 e.score = hp * 6.0;
                 g.spawn(e);
+            }
+        }
+        f::LANCIERS => {
+            // Lances: they line up with you, then dive, leaving a curtain behind.
+            let n = g.rng.int(3, 5) + (g.sector as i32 - 5).max(0) / 2;
+            for i in 0..n {
+                let x = g.rng.range(30.0, W - 30.0);
+                let mut e = base(g, k::LANCIER, S::Lancier, x, -40.0 - i as f32 * 50.0, 14.0, 11.0, 40.0, 48.0);
+                e.a = g.rng.range(60.0, 150.0);
+                e.timer = 0.6 + i as f32 * 0.55;
+                g.spawn(e);
+            }
+        }
+        f::GARDIEN => {
+            // A shield frigate: hard to hurt until it lowers its shield to fire.
+            let n = if g.sector >= 8 && g.rng.chance(0.5) { 2 } else { 1 };
+            for i in 0..n {
+                let x = if n == 1 { g.rng.range(100.0, W - 100.0) } else { W * (0.28 + 0.44 * i as f32) };
+                let mut e = base(g, k::GARDIEN, S::Gardien, x, -50.0, 220.0, 30.0, 70.0, 64.0);
+                e.a = g.rng.range(110.0, 170.0);
+                e.timer = 2.4;
+                e.size = 2;
+                e.credits = 6.0;
+                e.armor = 0.85;
+                g.spawn(e);
+            }
+        }
+        f::FANTOMES => {
+            // Ghosts: they appear, fire, fade and come back somewhere else.
+            let n = g.rng.int(4, 6);
+            for i in 0..n {
+                let fx = g.rng.range(40.0, W - 40.0);
+                let fy = g.rng.range(60.0, H * 0.5);
+                let mut e = base(g, k::FANTOME, S::Fantome, fx, fy, 18.0, 12.0, 44.0, 44.0);
+                e.alpha = 0.0;
+                e.t = -(i as f32) * 0.5;
+                e.timer = 0.6;
+                e.hits_bullets = false;
+                e.contact = false;
+                g.spawn(e);
+            }
+        }
+        f::FOUDRES => {
+            // Pairs of orbs with a live wire between them: break one to cut it.
+            let pairs = if g.sector >= 8 { 2 } else { 1 + g.rng.int(0, 1) };
+            for p in 0..pairs {
+                let gap = g.rng.range(110.0, 190.0);
+                let cx = g.rng.range(gap / 2.0 + 20.0, W - gap / 2.0 - 20.0);
+                let y = -30.0 - p as f32 * 140.0;
+                let mut a = base(g, k::FOUDRE, S::Foudre, cx - gap / 2.0, y, 26.0, 10.0, 32.0, 32.0);
+                a.state = 1; // the one that carries the wire
+                a.b = g.rng.range(0.0, TAU);
+                a.timer = g.rng.range(1.0, 2.0);
+                let sa = g.spawn(a);
+                if sa < 0 {
+                    continue;
+                }
+                let mut b = base(g, k::FOUDRE, S::Foudre, cx + gap / 2.0, y, 26.0, 10.0, 32.0, 32.0);
+                b.parent = sa;
+                b.parent_gen = g.enemies[sa as usize].gen;
+                b.b = g.enemies[sa as usize].b;
+                b.timer = g.rng.range(1.0, 2.0);
+                let sb = g.spawn(b);
+                if sb >= 0 {
+                    let gen = g.enemies[sb as usize].gen;
+                    let a = &mut g.enemies[sa as usize];
+                    a.parent = sb;
+                    a.parent_gen = gen;
+                }
             }
         }
         _ => {}
@@ -532,6 +609,157 @@ pub fn update(g: &mut Game, dt: f32) {
                 e.angle += e.spin * dt;
                 leave = e.y > H + 60.0;
             }
+            k::LANCIER => {
+                match e.state {
+                    0 => {
+                        // Comes down to its height.
+                        e.y += (e.a - e.y) * 3.0 * dt + 30.0 * dt;
+                        e.timer -= dt;
+                        if e.timer <= 0.0 && e.y > 30.0 {
+                            e.state = 1;
+                            e.timer = 0.75;
+                        }
+                    }
+                    1 => {
+                        // Lines up with you while its tip charges: then it goes.
+                        e.x += clamp(px - e.x, -260.0 * dt, 260.0 * dt);
+                        e.timer -= dt;
+                        e.glow = 1.0 + 2.5 * (1.0 - e.timer / 0.75).max(0.0);
+                        if e.timer <= 0.0 {
+                            e.state = 2;
+                            e.vy = 140.0;
+                            e.c = 0.0;
+                        }
+                    }
+                    _ => {
+                        e.vy = (e.vy + 1400.0 * dt).min(600.0);
+                        e.y += e.vy * dt;
+                        e.c -= dt;
+                        if e.c <= 0.0 && e.y > 20.0 && e.y < H - 60.0 {
+                            e.c = 0.085;
+                            for s in [-1.0, 1.0] {
+                                let idx = g.bullet(e.x + s * 8.0, e.y - 10.0, if s > 0.0 { 0.0 } else { PI }, 55.0 * bs, S::BalleAiguille, col);
+                                if idx != usize::MAX {
+                                    g.eb.ay[idx] = 55.0;
+                                }
+                            }
+                        }
+                        if g.fx_rng.chance(0.6) {
+                            g.parts.push(e.x, e.y - 22.0, 0.0, -40.0, 0.2, 6.0, 1.0, col, 0.8, 0.0, S::Lueur, pf::ADD, 0.0, 0.0);
+                        }
+                    }
+                }
+                e.angle = std::f32::consts::FRAC_PI_2;
+                leave = e.y > H + 50.0;
+            }
+            k::GARDIEN => {
+                if e.t < 18.0 {
+                    e.y += (e.a - e.y) * 1.0 * dt;
+                    e.x += (e.t * 0.6).sin() * 18.0 * dt;
+                } else {
+                    e.y += 55.0 * dt;
+                }
+                e.timer -= dt;
+                if e.state == 0 {
+                    // Shield up: slow aimed shots.
+                    e.armor = 0.85;
+                    e.d -= dt;
+                    if e.d <= 0.0 && e.y > 20.0 {
+                        e.d = 0.9;
+                        let a = g.aim(e.x, e.y);
+                        g.bullet(e.x, e.y + 24.0, a, 150.0 * bs, S::BalleRonde, col);
+                    }
+                    if e.timer <= 0.0 && e.t < 18.0 {
+                        e.state = 1;
+                        e.timer = 1.6;
+                        e.armor = 0.0;
+                        let a = g.aim(e.x, e.y);
+                        g.fan(e.x, e.y + 26.0, a, 11, 1.5, 165.0 * bs, S::BalleLosange, col);
+                        let off = g.rng.range(0.0, TAU);
+                        g.ring(e.x, e.y, 14, off, 110.0 * bs, S::BalleRonde, g.pal.bullets[(i + 1) % 3]);
+                    }
+                } else if e.timer <= 0.0 {
+                    e.state = 0;
+                    e.timer = 2.8;
+                }
+                leave = e.y > H + 60.0;
+            }
+            k::FANTOME => {
+                if e.t >= 0.0 {
+                    e.timer -= dt;
+                    match e.state {
+                        0 => {
+                            // Fading in where it chose.
+                            e.alpha = (e.alpha + dt / 0.6).min(1.0);
+                            if e.timer <= 0.0 {
+                                e.state = 1;
+                                e.timer = 1.9;
+                                e.hits_bullets = true;
+                                e.contact = true;
+                                let off = g.rng.range(0.0, TAU);
+                                g.ring(e.x, e.y, 9, off, 95.0 * bs, S::BalleAnneau, col);
+                            }
+                        }
+                        1 => {
+                            e.alpha = 0.85 + 0.15 * (e.t * 9.0).sin();
+                            if e.timer < 1.0 && e.c == 0.0 {
+                                e.c = 1.0;
+                                let a = g.aim(e.x, e.y);
+                                g.fan(e.x, e.y, a, 3, 0.25, 175.0 * bs, S::BalleAiguille, col);
+                            }
+                            if e.timer <= 0.0 {
+                                e.state = 2;
+                                e.timer = 0.6;
+                                e.hits_bullets = false;
+                                e.contact = false;
+                            }
+                        }
+                        _ => {
+                            e.alpha = (e.alpha - dt / 0.6).max(0.0);
+                            if e.timer <= 0.0 {
+                                e.d += 1.0;
+                                if e.d >= 3.0 {
+                                    leave = true;
+                                } else {
+                                    // Somewhere else, not right on top of you.
+                                    for _ in 0..6 {
+                                        e.x = g.rng.range(40.0, W - 40.0);
+                                        e.y = g.rng.range(60.0, H * 0.55);
+                                        if (e.x - px).powi(2) + (e.y - py).powi(2) > 140.0 * 140.0 {
+                                            break;
+                                        }
+                                    }
+                                    e.state = 0;
+                                    e.timer = 0.6;
+                                    e.c = 0.0;
+                                }
+                            }
+                        }
+                    }
+                }
+                e.angle = std::f32::consts::FRAC_PI_2;
+            }
+            k::FOUDRE => {
+                e.y += 42.0 * dt;
+                e.x += (e.t * 1.3 + e.b).sin() * 26.0 * dt;
+                e.angle += 3.0 * dt;
+                e.glow = 1.3 + 0.7 * (e.t * 12.0).sin().abs();
+                if e.state == 1 {
+                    if let Some(o) = g.get(e.parent, e.parent_gen) {
+                        let (ox, oy) = (o.x, o.y);
+                        if e.y > -10.0 || oy > -10.0 {
+                            g.links.push(crate::world::Link { x0: e.x, y0: e.y, x1: ox, y1: oy, width: 7.0, col });
+                        }
+                    }
+                }
+                e.timer -= dt;
+                if e.timer <= 0.0 && e.y > 10.0 && e.y < H * 0.7 {
+                    e.timer = g.rng.range(1.8, 2.8);
+                    let off = g.rng.range(0.0, TAU);
+                    g.ring(e.x, e.y, 6, off, 120.0 * bs, S::BalleRonde, col);
+                }
+                leave = e.y > H + 40.0;
+            }
             k::BOSS => crate::bosses::update_part(g, i, &mut e, dt),
             _ => {}
         }
@@ -660,6 +888,6 @@ pub fn on_death(g: &mut Game, e: &Enemy) {
     }
     if e.size >= 2 {
         let c = g.pal.gas[0];
-        g.fluid.splat(Splat { x: e.x, y: e.y, r: 30.0, fx: 0.0, fy: 0.0, rgb: [c.0, c.1, c.2], swirl: 120.0, inward: -200.0 });
+        g.fluid.splat(Splat { x: e.x, y: e.y, r: 30.0, fx: 0.0, fy: 0.0, rgb: [c.0 * 0.5, c.1 * 0.5, c.2 * 0.5], swirl: 120.0, inward: -200.0 });
     }
 }

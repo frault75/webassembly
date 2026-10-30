@@ -18,13 +18,23 @@ pub struct Director {
 }
 
 // How much each sector likes each formation (indexes of enemies::f).
-const TASTE: [[f32; f::N]; 5] = [
-    // V, ligne, kami, inter, tour, porteur, mineur, serpent, fregate, sentin, essaim, asteroides, spirale
-    [3.0, 2.0, 2.0, 0.5, 2.0, 0.6, 1.5, 0.3, 0.0, 0.3, 0.0, 4.0, 1.5],
-    [2.5, 2.0, 1.0, 1.0, 0.5, 0.8, 0.8, 2.5, 0.4, 2.0, 1.0, 0.5, 2.5],
-    [1.5, 2.0, 1.0, 2.5, 3.0, 1.5, 1.5, 0.8, 1.5, 2.0, 0.3, 0.6, 1.0],
-    [1.5, 1.0, 2.5, 1.0, 0.5, 1.5, 0.5, 2.0, 0.5, 0.8, 4.0, 0.3, 2.0],
-    [1.5, 1.5, 1.5, 2.0, 1.5, 1.2, 1.0, 1.8, 2.0, 2.5, 2.0, 0.8, 1.5],
+const TASTE: [[f32; f::N]; crate::world::SECTORS] = [
+    // V, ligne, kami, inter, tour, porteur, mineur, serpent, fregate, sentin, essaim, asteroides, spirale, lanciers, gardien, fantomes, foudres
+    [3.0, 2.0, 2.0, 0.5, 2.0, 0.6, 1.5, 0.3, 0.0, 0.3, 0.0, 4.0, 1.5, 0.0, 0.0, 0.0, 0.0],
+    [2.5, 2.0, 1.0, 1.0, 0.5, 0.8, 0.8, 2.5, 0.4, 2.0, 1.0, 0.5, 2.5, 0.0, 0.0, 0.0, 0.0],
+    [1.5, 2.0, 1.0, 2.5, 3.0, 1.5, 1.5, 0.8, 1.5, 2.0, 0.3, 0.6, 1.0, 0.0, 0.0, 0.0, 0.0],
+    [1.5, 1.0, 2.5, 1.0, 0.5, 1.5, 0.5, 2.0, 0.5, 0.8, 4.0, 0.3, 2.0, 0.0, 0.0, 0.0, 0.0],
+    [1.5, 1.5, 1.5, 2.0, 1.5, 1.2, 1.0, 1.8, 2.0, 2.5, 2.0, 0.8, 1.5, 0.0, 0.0, 0.0, 0.0],
+    // Les Glaces: lances diving out of the ice fields, rocks, interceptors.
+    [1.0, 1.5, 1.0, 2.0, 0.8, 0.8, 1.0, 1.0, 1.0, 1.2, 0.5, 3.0, 1.2, 3.0, 0.8, 0.0, 0.5],
+    // La Forge: heavy ships, turrets, shields.
+    [0.8, 1.5, 1.5, 1.5, 2.5, 1.5, 2.0, 0.8, 2.0, 1.5, 0.5, 0.8, 0.8, 1.5, 2.5, 0.0, 0.8],
+    // Le Cimetière: ghosts, serpents, mines among the wrecks.
+    [1.0, 1.0, 1.0, 1.0, 1.5, 1.0, 2.0, 2.0, 1.5, 1.5, 1.0, 1.0, 1.0, 1.0, 1.5, 3.5, 0.8],
+    // La Tempête: wires of lightning everywhere, swarms, lances.
+    [1.0, 1.0, 1.5, 2.0, 1.0, 1.0, 1.0, 1.5, 1.5, 2.0, 2.0, 0.5, 1.5, 2.0, 1.5, 1.5, 3.5],
+    // Le Néant: a little of everything, all of it at its hardest.
+    [1.0, 1.5, 1.5, 2.0, 1.5, 1.5, 1.0, 2.0, 2.0, 2.5, 2.0, 0.8, 1.5, 2.0, 2.0, 2.0, 2.0],
 ];
 
 impl Director {
@@ -35,7 +45,8 @@ impl Director {
     pub fn start(&mut self, sector: usize, _rng: &mut Rng) {
         self.sector = sector;
         self.wave = 0;
-        self.waves = 10 + 2 * sector as u32;
+        // Longer sectors, up to a point: past the fifth they get denser rather than longer.
+        self.waves = 10 + 2 * sector.min(4) as u32 + sector.saturating_sub(4) as u32;
         self.t = 0.0;
         self.next_t = 3.5;
         self.phase = 0;
@@ -64,9 +75,9 @@ pub fn update(g: &mut Game, dt: f32) {
                 d.wave += 1;
                 let wave = d.wave;
                 // Later waves are denser: sometimes two formations at once.
-                let count = if wave > 4 && g.rng.chance(0.25 + 0.05 * g.sector as f32) { 2 } else { 1 };
+                let count = if wave > 4 && g.rng.chance((0.25 + 0.05 * g.sector as f32).min(0.6)) { 2 } else { 1 };
                 for _ in 0..count {
-                    let mut w = TASTE[g.sector % 5];
+                    let mut w = TASTE[g.sector % crate::world::SECTORS];
                     if g.dir.last < 255 {
                         w[g.dir.last as usize] *= 0.2;
                     }
