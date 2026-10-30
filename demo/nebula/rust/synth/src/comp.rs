@@ -1084,7 +1084,8 @@ impl Comp {
             return;
         }
         let mut v = [0i32; 5];
-        let k = voicing(&self.voicing, self.nv, self.chord, self.tonic, self.style.pad_center, &mut v);
+        let ch = if self.style.sx != 0 && self.chord.1 == Q_POW { (self.chord.0, Q_POW8) } else { self.chord };
+        let k = voicing(&self.voicing, self.nv, ch, self.tonic, self.style.pad_center, &mut v);
         pool.release_except(owner, T_PAD, &v[..k]);
         let bright = self.style.bright;
         for &n in &v[..k] {
@@ -1483,9 +1484,11 @@ impl Comp {
         let up = if p == P_EPIANO { 0 } else { 12 };
         let vel = ACC[s as usize] * 0.3 + 0.7;
         let b = self.bright();
+        // sectors 5..9: a new stab cuts the tail of the last one (polyphony)
+        let maxv = if self.style.sx != 0 { 4 } else { 10 };
         for i in 0..self.nv {
             let n = self.voicing[i] + up;
-            pool.synth(owner, T_STAB, 10, p, n as f32, vel, gate, 0.0, b, 0.0);
+            pool.synth(owner, T_STAB, maxv, p, n as f32, vel, gate, 0.0, b, 0.0);
         }
     }
 

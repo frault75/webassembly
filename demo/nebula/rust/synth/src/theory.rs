@@ -31,8 +31,10 @@ pub const Q_DIM7: u8 = 16;
 pub const Q_AUG: u8 = 17;
 pub const Q_MAJ7S11: u8 = 18;
 pub const Q_7SUS4: u8 = 19;
+/// Power chord as a four-note pad voicing (root, fifth, octave, twelfth): sectors 5..9.
+pub const Q_POW8: u8 = 20;
 
-pub static QUAL: [&[i8]; 20] = [
+pub static QUAL: [&[i8]; 21] = [
     &[0, 3, 7],
     &[0, 4, 7],
     &[0, 3, 7, 10],
@@ -53,6 +55,7 @@ pub static QUAL: [&[i8]; 20] = [
     &[0, 4, 8],
     &[0, 4, 7, 11, 18],
     &[0, 5, 7, 10],
+    &[0, 7, 12, 19],
 ];
 
 /// (root in semitones above the tonic, quality)

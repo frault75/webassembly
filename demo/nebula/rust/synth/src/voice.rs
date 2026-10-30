@@ -212,9 +212,9 @@ pub static PATCHES: [Patch; 46] = [
     Patch { osc: OSC_PULSE, pw: 0.4, pwm: 0.05, a: 0.003, d: 0.3, s: 0.7, r: 0.2, cut: 1900.0, key: 0.4, fenv: 1.2, fd: 0.2, q: 1.4, drive: 2.5, vib: 0.12, vrate: 6.0, vdel: 0.3, glide: 0.03, gain: 0.15, rev: 0.22, dly: 0.28, sc: 0.3, ..BASE },
     // ---- Les Glaces
     // P_ICE_PAD: thin, slow, little detune: cold air
-    Patch { osc: OSC_SS, n: 4, det: 0.005, wid: 1.0, a: 1.3, d: 2.0, s: 0.85, r: 2.6, cut: 1700.0, key: 0.3, fenv: 0.6, fa: 1.6, fd: 3.0, q: 0.9, gain: 0.046, rev: 0.55, bus: B_CHORUS, sc: 0.35, ..BASE },
+    Patch { osc: OSC_SS, n: 4, det: 0.005, wid: 1.0, a: 1.3, d: 2.0, s: 0.85, r: 2.0, cut: 1700.0, key: 0.3, fenv: 0.6, fa: 1.6, fd: 3.0, q: 0.9, gain: 0.046, rev: 0.55, bus: B_CHORUS, sc: 0.35, ..BASE },
     // P_GLASS_PAD: hollow FM (odd partials) that slowly turns purer: frost on the pad
-    Patch { osc: OSC_FM, fm_r: 2.0, fm_i: 0.9, fm_d: 6.0, wid: 1.0, a: 1.8, d: 3.0, s: 0.8, r: 3.0, flt: F_NONE, gain: 0.03, rev: 0.6, dly: 0.12, bus: B_CHORUS, sc: 0.3, ..BASE },
+    Patch { osc: OSC_FM, fm_r: 2.0, fm_i: 0.9, fm_d: 6.0, wid: 1.0, a: 1.8, d: 3.0, s: 0.8, r: 2.2, flt: F_NONE, gain: 0.03, rev: 0.6, dly: 0.12, bus: B_CHORUS, sc: 0.3, ..BASE },
     // P_GLASS_BELL: high FM partials that vanish at once: a crystal struck
     Patch { osc: OSC_FM, fm_r: 7.0, fm_i: 1.6, fm_d: 0.1, wid: 0.9, a: 0.001, d: 2.2, s: 0.0, r: 1.6, flt: F_NONE, gain: 0.062, rev: 0.5, dly: 0.3, ..BASE },
     // P_ICE_PLUCK: thin pulse, open filter, short: icy plucks
@@ -225,44 +225,44 @@ pub static PATCHES: [Patch; 46] = [
     Patch { osc: OSC_FM, fm_r: 1.0, fm_i: 1.4, fm_d: 1.5, wid: 0.5, a: 0.01, d: 0.6, s: 0.75, r: 0.35, cut: 4200.0, key: 0.2, vib: 0.15, vrate: 5.2, vdel: 0.3, glide: 0.04, gain: 0.13, rev: 0.36, dly: 0.36, sc: 0.3, ..BASE },
     // ---- La Forge
     // P_GRIND: power-chord chug: two saws and a sub, ladder, driven hard
-    Patch { osc: OSC_SAWSQ, sub: 0.25, det: 0.007, a: 0.002, d: 0.2, s: 0.55, r: 0.07, flt: F_LAD, cut: 1200.0, key: 0.3, fenv: 1.6, fd: 0.12, q: 1.0, drive: 5.5, gain: 0.07, rev: 0.1, sc: 0.4, ..BASE },
+    Patch { osc: OSC_SAWSQ, sub: 0.25, det: 0.007, a: 0.002, d: 0.2, s: 0.55, r: 0.07, flt: F_LAD, cut: 1200.0, key: 0.3, fenv: 1.6, fd: 0.12, q: 1.0, drive: 5.5, gain: 0.15, rev: 0.1, sc: 0.4, ..BASE },
     // P_BASS_FORGE: distorted, resonant, heavier than P_BASS_DIST
     Patch { osc: OSC_SAWSQ, sub: 0.6, det: 0.005, a: 0.002, d: 0.2, s: 0.6, r: 0.06, flt: F_LAD, cut: 340.0, key: 0.25, fenv: 3.0, fd: 0.13, q: 2.0, drive: 5.0, gain: 0.3, rev: 0.02, sc: 0.6, ..BASE },
     // P_LEAD_FORGE: screaming two-saw lead through a driven ladder
-    Patch { osc: OSC_SS, n: 2, det: 0.005, wid: 0.2, a: 0.005, d: 0.4, s: 0.8, r: 0.25, flt: F_LAD, cut: 1500.0, key: 0.4, fenv: 1.5, fd: 0.3, q: 1.3, drive: 3.5, vib: 0.22, vrate: 5.8, vdel: 0.25, glide: 0.035, gain: 0.17, rev: 0.25, dly: 0.25, sc: 0.3, ..BASE },
+    Patch { osc: OSC_SS, n: 2, det: 0.005, wid: 0.2, a: 0.005, d: 0.4, s: 0.8, r: 0.25, flt: F_LAD, cut: 1500.0, key: 0.4, fenv: 1.5, fd: 0.3, q: 1.3, drive: 3.5, vib: 0.22, vrate: 5.8, vdel: 0.25, glide: 0.035, gain: 0.13, rev: 0.25, dly: 0.25, sc: 0.3, ..BASE },
     // P_ANVIL: inharmonic FM (sqrt 2), the strike decays fast and leaves the ring: a tuned anvil
-    Patch { osc: OSC_FM, fm_r: 1.414, fm_i: 3.0, fm_d: 0.06, wid: 0.5, a: 0.001, d: 1.8, s: 0.0, r: 1.2, flt: F_NONE, gain: 0.055, rev: 0.4, dly: 0.15, ..BASE },
+    Patch { osc: OSC_FM, fm_r: 1.414, fm_i: 3.0, fm_d: 0.06, wid: 0.5, a: 0.001, d: 1.8, s: 0.0, r: 1.2, flt: F_NONE, gain: 0.085, rev: 0.4, dly: 0.15, ..BASE },
     // ---- Le Cimetière
     // P_ORGAN_GHOST: thin registration (8' 4' 2'), ranks 14 cents apart, tremulant: a dead organ
-    Patch { osc: OSC_ORGAN, det: 0.008, sub: 0.0, pw: 0.5, pwm: 0.0, fm_i: 0.25, wid: 0.6, a: 0.25, d: 1.0, s: 0.9, r: 1.2, cut: 2400.0, key: 0.2, q: 0.7, vib: 0.08, vrate: 6.2, vdel: 0.0, gain: 0.05, rev: 0.5, bus: B_CHORUS, sc: 0.25, ..BASE },
+    Patch { osc: OSC_ORGAN, det: 0.008, sub: 0.0, pw: 0.5, pwm: 0.0, fm_i: 0.25, wid: 0.6, a: 0.25, d: 1.0, s: 0.9, r: 0.9, cut: 2400.0, key: 0.2, q: 0.7, vib: 0.08, vrate: 6.2, vdel: 0.0, gain: 0.042, rev: 0.5, bus: B_CHORUS, sc: 0.25, ..BASE },
     // P_CHOIR_GHOST: detuned saws into the vowel bus, slow and wavering
-    Patch { osc: OSC_SS, n: 4, det: 0.01, wid: 1.0, vib: 0.22, vrate: 4.4, vdel: 0.3, a: 1.6, d: 1.5, s: 0.9, r: 2.8, cut: 3000.0, key: 0.2, q: 0.6, gain: 0.05, rev: 0.65, bus: B_CHOIR, sc: 0.2, ..BASE },
+    Patch { osc: OSC_SS, n: 4, det: 0.01, wid: 1.0, vib: 0.22, vrate: 4.4, vdel: 0.3, a: 1.6, d: 1.5, s: 0.9, r: 1.1, cut: 3000.0, key: 0.2, q: 0.6, gain: 0.042, rev: 0.65, bus: B_CHOIR, sc: 0.2, ..BASE },
     // P_LEAD_GHOST: theremin: near sine, wide vibrato, long portamento
-    Patch { osc: OSC_SINE, pw: 0.12, a: 0.06, d: 0.5, s: 0.85, r: 0.45, cut: 3000.0, key: 0.0, vib: 0.32, vrate: 5.4, vdel: 0.12, glide: 0.14, gain: 0.16, rev: 0.45, dly: 0.35, sc: 0.2, ..BASE },
+    Patch { osc: OSC_SINE, pw: 0.12, a: 0.06, d: 0.5, s: 0.85, r: 0.45, cut: 3000.0, key: 0.0, vib: 0.32, vrate: 5.4, vdel: 0.12, glide: 0.14, gain: 0.1, rev: 0.45, dly: 0.35, sc: 0.2, ..BASE },
     // P_MUSICBOX: harmonic FM pluck: a music box (played slightly out of tune)
-    Patch { osc: OSC_FM, fm_r: 3.0, fm_i: 2.0, fm_d: 0.05, wid: 0.4, a: 0.001, d: 1.6, s: 0.0, r: 1.0, flt: F_NONE, gain: 0.05, rev: 0.55, dly: 0.3, ..BASE },
+    Patch { osc: OSC_FM, fm_r: 3.0, fm_i: 2.0, fm_d: 0.05, wid: 0.4, a: 0.001, d: 0.65, s: 0.0, r: 0.4, flt: F_NONE, gain: 0.05, rev: 0.55, dly: 0.3, ..BASE },
     // P_BASS_GHOST: dark resonant growl
     Patch { osc: OSC_SAWSQ, sub: 0.7, det: 0.003, a: 0.004, d: 0.4, s: 0.7, r: 0.12, flt: F_LAD, cut: 240.0, key: 0.2, fenv: 2.0, fd: 0.25, q: 2.6, drive: 3.0, gain: 0.36, rev: 0.03, sc: 0.55, ..BASE },
     // ---- La Tempête
     // P_ARP_ZAP: resonant pulse with a very fast filter snap: crackling arps
-    Patch { osc: OSC_PULSE, pw: 0.5, pwm: 0.15, a: 0.001, d: 0.09, s: 0.0, r: 0.05, cut: 1300.0, key: 0.4, fenv: 3.6, fd: 0.035, q: 3.0, gain: 0.12, rev: 0.12, dly: 0.3, sc: 0.65, ..BASE },
+    Patch { osc: OSC_PULSE, pw: 0.5, pwm: 0.15, a: 0.001, d: 0.09, s: 0.0, r: 0.05, cut: 1300.0, key: 0.4, fenv: 3.6, fd: 0.035, q: 3.0, gain: 0.16, rev: 0.12, dly: 0.3, sc: 0.65, ..BASE },
     // P_PAD_STORM: wide supersaw, quick swell, pumped hard by the kick
-    Patch { osc: OSC_SS, n: 7, det: 0.018, wid: 1.0, a: 0.08, d: 0.8, s: 0.75, r: 0.9, cut: 1300.0, key: 0.3, fenv: 1.6, fa: 0.02, fd: 0.5, q: 1.0, gain: 0.05, rev: 0.3, bus: B_CHORUS, sc: 0.95, ..BASE },
+    Patch { osc: OSC_SS, n: 7, det: 0.018, wid: 1.0, a: 0.08, d: 0.8, s: 0.75, r: 0.9, cut: 1300.0, key: 0.3, fenv: 1.6, fa: 0.02, fd: 0.5, q: 1.0, gain: 0.07, rev: 0.3, bus: B_CHORUS, sc: 0.95, ..BASE },
     // P_LEAD_STORM: four detuned saws, ladder, fast vibrato
     Patch { osc: OSC_SS, n: 4, det: 0.011, wid: 0.5, a: 0.004, d: 0.3, s: 0.8, r: 0.25, flt: F_LAD, cut: 2200.0, key: 0.4, fenv: 1.8, fd: 0.2, q: 0.9, vib: 0.18, vrate: 6.5, vdel: 0.2, glide: 0.025, gain: 0.2, rev: 0.25, dly: 0.35, sc: 0.35, ..BASE },
     // P_BASS_ROLL: short punchy rolling bass
-    Patch { osc: OSC_SAWSQ, sub: 0.45, det: 0.004, a: 0.001, d: 0.1, s: 0.3, r: 0.04, flt: F_LAD, cut: 380.0, key: 0.25, fenv: 3.0, fd: 0.06, q: 1.4, drive: 2.4, gain: 0.42, rev: 0.0, sc: 0.8, ..BASE },
+    Patch { osc: OSC_SAWSQ, sub: 0.45, det: 0.004, a: 0.001, d: 0.1, s: 0.5, r: 0.04, flt: F_LAD, cut: 380.0, key: 0.25, fenv: 3.0, fd: 0.06, q: 1.4, drive: 2.4, gain: 0.46, rev: 0.0, sc: 0.8, ..BASE },
     // ---- Le Néant
     // P_HORN: a horn section: three saws, slow-opening ladder, gentle vibrato
     Patch { osc: OSC_SS, n: 3, det: 0.004, wid: 0.5, a: 0.08, d: 0.6, s: 0.75, r: 0.4, flt: F_LAD, cut: 520.0, key: 0.35, fenv: 2.2, fa: 0.1, fd: 0.5, q: 0.6, drive: 1.5, vib: 0.1, vrate: 5.0, vdel: 0.4, glide: 0.03, gain: 0.2, rev: 0.4, dly: 0.12, sc: 0.3, ..BASE },
     // P_CHOIR_BIG: six voices into the vowel bus
-    Patch { osc: OSC_SS, n: 6, det: 0.007, wid: 1.0, vib: 0.14, vrate: 5.2, vdel: 0.2, a: 0.5, d: 1.0, s: 0.9, r: 1.6, cut: 4000.0, key: 0.2, q: 0.6, gain: 0.05, rev: 0.5, bus: B_CHOIR, sc: 0.4, ..BASE },
+    Patch { osc: OSC_SS, n: 6, det: 0.007, wid: 1.0, vib: 0.14, vrate: 5.2, vdel: 0.2, a: 0.5, d: 1.0, s: 0.9, r: 1.3, cut: 4000.0, key: 0.2, q: 0.6, gain: 0.05, rev: 0.5, bus: B_CHOIR, sc: 0.4, ..BASE },
     // P_ORGAN_PIPE: full registration (16' 8' 4' 2 2/3' 2'), wind noise: the Architect's organ
     Patch { osc: OSC_ORGAN, det: 0.0025, sub: 0.5, pw: 0.8, pwm: 0.45, fm_i: 0.6, noise: 0.01, wid: 0.7, a: 0.06, d: 1.0, s: 0.95, r: 0.9, cut: 5000.0, key: 0.1, q: 0.6, gain: 0.04, rev: 0.6, sc: 0.3, ..BASE },
     // P_SPICCATO: short bowed-string ostinato
     Patch { osc: OSC_SS, n: 3, det: 0.006, wid: 0.6, a: 0.003, d: 0.12, s: 0.0, r: 0.08, cut: 1400.0, key: 0.4, fenv: 1.5, fd: 0.08, q: 0.7, gain: 0.1, rev: 0.35, dly: 0.1, sc: 0.4, ..BASE },
     // P_BELL_TOLL: a low, long bell (funeral toll, tubular bells)
-    Patch { osc: OSC_FM, fm_r: 3.5, fm_i: 2.6, fm_d: 0.9, wid: 0.5, a: 0.001, d: 5.0, s: 0.0, r: 3.0, flt: F_NONE, gain: 0.07, rev: 0.6, dly: 0.1, ..BASE },
+    Patch { osc: OSC_FM, fm_r: 3.5, fm_i: 2.6, fm_d: 0.9, wid: 0.5, a: 0.001, d: 3.6, s: 0.0, r: 2.4, flt: F_NONE, gain: 0.07, rev: 0.6, dly: 0.1, ..BASE },
 ];
 
 #[derive(Clone, Copy)]
@@ -430,6 +430,14 @@ pub fn start_synth(v: &mut Voice, p: &Patch, note: f32, vel: f32, gate: i32, pan
         v.x[10] = 1.0 / tanh(p.drive);
     }
     v.x[15] = rng.f(); // vibrato / pwm phase
+    if p.osc == OSC_ORGAN {
+        // three phasors (rank, detuned rank, sub-octave) as (cos, sin) pairs at random phases
+        let r = [v.ph[0], v.ph[1], v.ph[2]];
+        for k in 0..3 {
+            v.ph[2 * k] = cos2pi(r[k]);
+            v.ph[2 * k + 1] = sin2pi(r[k]);
+        }
+    }
 }
 
 #[inline(always)]
@@ -447,8 +455,13 @@ fn blep(t: f32, dt: f32) -> f32 {
 
 #[cfg(target_feature = "simd128")]
 #[inline(always)]
-fn supersaw(ph: &mut [f32; 8], dt: &[f32; 8], wl: &[f32; 8], wr: &[f32; 8], _n: usize, ol: &mut [f32; 16], or: &mut [f32; 16], m: usize) {
+fn supersaw(ph: &mut [f32; 8], dt: &[f32; 8], wl: &[f32; 8], wr: &[f32; 8], n: usize, ol: &mut [f32; 16], or: &mut [f32; 16], m: usize) {
     use core::arch::wasm32::*;
+    if n <= 4 {
+        // lanes 4..7 have zero weight: one vector is enough (the same samples, half the work)
+        supersaw4(ph, dt, wl, wr, ol, or, m);
+        return;
+    }
     unsafe {
         let one = f32x4_splat(1.0);
         let two = f32x4_splat(2.0);
@@ -492,6 +505,42 @@ fn supersaw(ph: &mut [f32; 8], dt: &[f32; 8], wl: &[f32; 8], wr: &[f32; 8], _n: 
         }
         v128_store(ph.as_mut_ptr() as *mut v128, p0);
         v128_store(ph.as_mut_ptr().add(4) as *mut v128, p1);
+    }
+}
+
+#[cfg(target_feature = "simd128")]
+#[inline(always)]
+fn supersaw4(ph: &mut [f32; 8], dt: &[f32; 8], wl: &[f32; 8], wr: &[f32; 8], ol: &mut [f32; 16], or: &mut [f32; 16], m: usize) {
+    use core::arch::wasm32::*;
+    unsafe {
+        let one = f32x4_splat(1.0);
+        let two = f32x4_splat(2.0);
+        let mut p0 = v128_load(ph.as_ptr() as *const v128);
+        let d0 = v128_load(dt.as_ptr() as *const v128);
+        let id0 = f32x4_div(one, d0);
+        let o0 = f32x4_sub(one, d0);
+        let wl0 = v128_load(wl.as_ptr() as *const v128);
+        let wr0 = v128_load(wr.as_ptr() as *const v128);
+        for j in 0..m {
+            p0 = f32x4_add(p0, d0);
+            p0 = f32x4_sub(p0, v128_and(f32x4_ge(p0, one), one));
+            let naive = f32x4_sub(f32x4_add(p0, p0), one);
+            let x1 = f32x4_mul(p0, id0);
+            let b1 = f32x4_sub(f32x4_mul(x1, f32x4_sub(two, x1)), one);
+            let x2 = f32x4_mul(f32x4_sub(p0, one), id0);
+            let b2 = f32x4_add(f32x4_mul(x2, f32x4_add(x2, two)), one);
+            let b = v128_bitselect(b1, v128_and(f32x4_gt(p0, o0), b2), f32x4_lt(p0, d0));
+            let s0 = f32x4_sub(naive, b);
+            let l = f32x4_mul(s0, wl0);
+            let r = f32x4_mul(s0, wr0);
+            let a = i32x4_shuffle::<0, 2, 4, 6>(l, r);
+            let b = i32x4_shuffle::<1, 3, 5, 7>(l, r);
+            let c = f32x4_add(a, b);
+            let d = f32x4_add(c, i32x4_shuffle::<1, 0, 3, 2>(c, c));
+            ol[j] = f32x4_extract_lane::<0>(d);
+            or[j] = f32x4_extract_lane::<2>(d);
+        }
+        v128_store(ph.as_mut_ptr() as *mut v128, p0);
     }
 }
 
@@ -673,42 +722,64 @@ pub fn render_synth(v: &mut Voice, c: &Rc, tl: &mut [f32; BLK], tr: &mut [f32; B
                 v.x[3] = te;
             }
             OSC_ORGAN => {
-                // harmonics 2..4 from the Chebyshev recurrence on one sine/cosine pair per rank
+                // Each rank is a phasor (cos, sin) turned by a fixed rotation every sample (the
+                // rotation is recomputed at control rate, so vibrato and pitch still apply);
+                // harmonics 2..4 come from the Chebyshev recurrence on that pair.
                 let d1 = min(f * isr, 0.2);
                 let d2 = d1 * (1.0 + p.det);
                 let (w16, w4, w3, w2, cross, nz) = (p.sub, p.pw, p.pwm, p.fm_i, p.wid, p.noise);
-                let (mut a, mut b, mut sa) = (v.ph[0], v.ph[1], v.ph[2]);
+                let (ra_c, ra_s) = (cos2pi(d1), sin2pi(d1));
+                let (rb_c, rb_s) = (cos2pi(d2), sin2pi(d2));
+                let (mut ac, mut as_, mut bc, mut bs) = (v.ph[0], v.ph[1], v.ph[2], v.ph[3]);
+                // back onto the unit circle (one Newton step, once per block)
+                let ga = (3.0 - (ac * ac + as_ * as_)) * 0.5;
+                let gb = (3.0 - (bc * bc + bs * bs)) * 0.5;
+                ac *= ga;
+                as_ *= ga;
+                bc *= gb;
+                bs *= gb;
+                let (mut cc, mut cs) = (v.ph[4], v.ph[5]);
+                let (rc_c, rc_s) = if w16 > 0.0 {
+                    let gc = (3.0 - (cc * cc + cs * cs)) * 0.5;
+                    cc *= gc;
+                    cs *= gc;
+                    (cos2pi(d1 * 0.5), sin2pi(d1 * 0.5))
+                } else {
+                    (1.0, 0.0)
+                };
                 for j in 0..m {
-                    a += d1;
-                    if a >= 1.0 {
-                        a -= 1.0;
-                    }
-                    b += d2;
-                    if b >= 1.0 {
-                        b -= 1.0;
-                    }
-                    sa += d1 * 0.5;
-                    if sa >= 1.0 {
-                        sa -= 1.0;
-                    }
-                    let (s1, c1) = (sin2pi(a), cos2pi(a));
-                    let s2 = 2.0 * s1 * c1;
-                    let s3 = 2.0 * c1 * s2 - s1;
-                    let s4 = 2.0 * c1 * s3 - s2;
-                    let (t1, e1) = (sin2pi(b), cos2pi(b));
-                    let t2 = 2.0 * t1 * e1;
-                    let t3 = 2.0 * e1 * t2 - t1;
-                    let t4 = 2.0 * e1 * t3 - t2;
-                    let sub = if w16 > 0.0 { sin2pi(sa) * w16 } else { 0.0 };
-                    let x = s1 + w4 * s2 + w3 * s3 + w2 * s4 + sub;
-                    let y = t1 + w4 * t2 + w3 * t3 + w2 * t4 + sub;
+                    let t = ac * ra_c - as_ * ra_s;
+                    as_ = as_ * ra_c + ac * ra_s;
+                    ac = t;
+                    let t = bc * rb_c - bs * rb_s;
+                    bs = bs * rb_c + bc * rb_s;
+                    bc = t;
+                    let s2 = 2.0 * as_ * ac;
+                    let s3 = 2.0 * ac * s2 - as_;
+                    let s4 = 2.0 * ac * s3 - s2;
+                    let t2 = 2.0 * bs * bc;
+                    let t3 = 2.0 * bc * t2 - bs;
+                    let t4 = 2.0 * bc * t3 - t2;
+                    let sub = if w16 > 0.0 {
+                        let t = cc * rc_c - cs * rc_s;
+                        cs = cs * rc_c + cc * rc_s;
+                        cc = t;
+                        cs * w16
+                    } else {
+                        0.0
+                    };
+                    let x = as_ + w4 * s2 + w3 * s3 + w2 * s4 + sub;
+                    let y = bs + w4 * t2 + w3 * t3 + w2 * t4 + sub;
                     let n = if nz > 0.0 { noise(&mut v.rng) * nz } else { 0.0 };
                     ra[j] = (x + cross * y) * 0.5 + n;
                     rb[j] = (y + cross * x) * 0.5 + n;
                 }
-                v.ph[0] = a;
-                v.ph[1] = b;
-                v.ph[2] = sa;
+                v.ph[0] = ac;
+                v.ph[1] = as_;
+                v.ph[2] = bc;
+                v.ph[3] = bs;
+                v.ph[4] = cc;
+                v.ph[5] = cs;
             }
             _ => {
                 // OSC_SINE
@@ -955,6 +1026,10 @@ pub fn render_drum(v: &mut Voice, c: &Rc, tl: &mut [f32; BLK], tr: &mut [f32; BL
                 }
                 let cl = noise(&mut v.rng) * ce * click;
                 ce *= cco;
+                // the click envelope would otherwise sink into subnormal floats (very slow on x86)
+                if ce < 1e-20 {
+                    ce = 0.0;
+                }
                 tl[i] = tanh((sin2pi(ph) * ae + cl) * drive) * nd * min(ae * 4.0, 1.0);
                 ae *= aco;
             }
@@ -1091,6 +1166,9 @@ pub fn render_drum(v: &mut Voice, c: &Rc, tl: &mut [f32; BLK], tr: &mut [f32; BL
                 tl[i] = tanh(s * 1.5) * 0.85;
                 ae *= aco;
                 ne *= nco;
+                if ne < 1e-20 {
+                    ne = 0.0;
+                }
             }
             v.ph[0] = ph;
             x[2] = ae;

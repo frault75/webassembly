@@ -36,20 +36,20 @@ const PC_TAIKO: u8 = 9;
 pub const T_FX2: u8 = 19;
 
 /// La Forge riffs: X accented chug, x palm-muted chug, '-' tie, '.' rest (one per tier).
-static RIFFS: [&[u8; 16]; 4] = [b"X-------X-------", b"X..X..X.X..X..X.", b"X.xxX.xxX.xxX.xx", b"XxxxXxxxXxxXxxXx"];
+static RIFFS: [&[u8; 16]; 4] = [b"X-------X-------", b"X..X..X.X..X..X.", b"X.xxX.x.X.xxX.x.", b"XxxXxxXxXxxXxxXx"];
 
 pub fn kit_x(id: u8, fe: f32) -> Kit {
     match id {
         // Les Glaces: tight and crisp, a long snare tail, glassy hats
         6 => Kit { kick: [fe, 210.0, 0.024, 0.34, 0.22, 1.6], kick_g: 0.4, sn: [230.0, 0.06, 0.24, 0.75, 2400.0, 0.0], sn_g: 0.3, clap_g: 0.22, hat_dec: 0.03, hat_open: 0.26, hat_tone: 1.45, hat_hz: 12500.0, hat_g: 0.17, crash_g: 0.16, tom_g: 0.3, perc_g: 0.2, sn_rev: 0.55, tom_f: 2.0, tom_dec: 0.3 },
         // La Forge: driven kick, metallic snare, big low toms
-        7 => Kit { kick: [fe, 280.0, 0.02, 0.34, 0.45, 4.0], kick_g: 0.4, sn: [165.0, 0.1, 0.22, 0.7, 950.0, 3.2], sn_g: 0.32, clap_g: 0.0, hat_dec: 0.045, hat_open: 0.28, hat_tone: 1.2, hat_hz: 8500.0, hat_g: 0.15, crash_g: 0.17, tom_g: 0.46, perc_g: 0.24, sn_rev: 0.3, tom_f: 1.0, tom_dec: 0.55 },
+        7 => Kit { kick: [fe, 280.0, 0.02, 0.34, 0.45, 4.0], kick_g: 0.33, sn: [165.0, 0.1, 0.22, 0.7, 950.0, 3.2], sn_g: 0.27, clap_g: 0.0, hat_dec: 0.045, hat_open: 0.28, hat_tone: 1.2, hat_hz: 8500.0, hat_g: 0.15, crash_g: 0.17, tom_g: 0.36, perc_g: 0.24, sn_rev: 0.3, tom_f: 1.0, tom_dec: 0.55 },
         // Le Cimetière: deep long kick, dark snare in a huge room
-        8 => Kit { kick: [fe, 150.0, 0.04, 0.6, 0.08, 1.8], kick_g: 0.44, sn: [150.0, 0.16, 0.4, 0.62, 800.0, 1.2], sn_g: 0.34, clap_g: 0.12, hat_dec: 0.035, hat_open: 0.4, hat_tone: 0.85, hat_hz: 7000.0, hat_g: 0.12, crash_g: 0.17, tom_g: 0.4, perc_g: 0.22, sn_rev: 0.75, tom_f: 1.0, tom_dec: 0.6 },
+        8 => Kit { kick: [fe, 150.0, 0.04, 0.42, 0.08, 1.8], kick_g: 0.37, sn: [150.0, 0.16, 0.32, 0.62, 800.0, 1.2], sn_g: 0.34, clap_g: 0.12, hat_dec: 0.035, hat_open: 0.4, hat_tone: 0.85, hat_hz: 7000.0, hat_g: 0.12, crash_g: 0.17, tom_g: 0.4, perc_g: 0.22, sn_rev: 0.75, tom_f: 1.0, tom_dec: 0.6 },
         // La Tempête: short punchy kick with a hard click, snappy snare, bright hats
         9 => Kit { kick: [fe, 300.0, 0.018, 0.24, 0.4, 2.6], kick_g: 0.42, sn: [205.0, 0.07, 0.17, 0.72, 1900.0, 0.6], sn_g: 0.32, clap_g: 0.24, hat_dec: 0.028, hat_open: 0.22, hat_tone: 1.3, hat_hz: 11500.0, hat_g: 0.19, crash_g: 0.18, tom_g: 0.3, perc_g: 0.22, sn_rev: 0.3, tom_f: 2.0, tom_dec: 0.25 },
         // Le Néant: cinematic and huge
-        _ => Kit { kick: [fe, 170.0, 0.035, 0.55, 0.2, 2.0], kick_g: 0.44, sn: [175.0, 0.16, 0.42, 0.62, 1100.0, 1.2], sn_g: 0.4, clap_g: 0.2, hat_dec: 0.05, hat_open: 0.36, hat_tone: 1.0, hat_hz: 9500.0, hat_g: 0.14, crash_g: 0.22, tom_g: 0.48, perc_g: 0.2, sn_rev: 0.55, tom_f: 1.0, tom_dec: 0.7 },
+        _ => Kit { kick: [fe, 170.0, 0.035, 0.46, 0.2, 2.0], kick_g: 0.37, sn: [175.0, 0.16, 0.33, 0.62, 1100.0, 1.2], sn_g: 0.32, clap_g: 0.2, hat_dec: 0.05, hat_open: 0.36, hat_tone: 1.0, hat_hz: 9500.0, hat_g: 0.14, crash_g: 0.22, tom_g: 0.4, perc_g: 0.2, sn_rev: 0.55, tom_f: 1.0, tom_dec: 0.45 },
     }
 }
 
@@ -125,13 +125,14 @@ impl Comp {
                     self.mode = HARMONIC;
                     self.progs = [P_FORGE_BOSS[rng.int(3) as usize], P_FORGE_BOSS_B[rng.int(2) as usize]];
                     st.sc = 0.6;
+                    st.gain = 0.92;
                 } else {
                     self.mode = AEOLIAN;
                     self.progs = [P_FORGE[rng.int(4) as usize], P_FORGE_B[rng.int(3) as usize]];
                     st.sc = 0.5;
                 }
                 st.pad = P_PAD_DARK;
-                st.pad_center = 54;
+                st.pad_center = 57;
                 st.bass = P_BASS_FORGE;
                 st.bass_pat = [1, 13, 14, 9];
                 st.bass_lo = 26;
@@ -160,13 +161,16 @@ impl Comp {
                     self.progs = [P_GHOST_BOSS[rng.int(3) as usize], P_GHOST_BOSS_B[rng.int(2) as usize]];
                     st.bass_pat = [12, 7, 6, 9];
                     st.stab = P_BRASS;
+                    st.stab_mask = 0x0101;
                     st.lead2 = true;
                     st.sc = 0.65;
+                    st.gain = 0.92;
                 } else {
                     self.mode = AEOLIAN;
                     self.progs = [P_GHOST[rng.int(3) as usize], P_GHOST_B[rng.int(3) as usize]];
                     st.bass_pat = [0, 12, 7, 6];
                     st.stab = P_ORGAN_GHOST;
+                    st.stab_mask = 0x0001;
                     st.mel_rh = 2;
                     st.wobble = 1.0;
                     st.sc = 0.45;
@@ -181,7 +185,6 @@ impl Comp {
                 st.lead = P_LEAD_GHOST;
                 st.hook = P_ORGAN_GHOST;
                 st.bell = P_MUSICBOX;
-                st.stab_mask = 0x0101;
                 st.groove = GR_DIRGE;
                 st.perc = PC_CREAK;
                 st.tex = K_WIND;
@@ -238,7 +241,7 @@ impl Comp {
                     self.progs = [P_VOID_BOSS[rng.int(4) as usize], P_VOID_BOSS_B[rng.int(3) as usize]];
                     st.pad = P_ORGAN_PIPE;
                     st.lead = P_LEAD;
-                    st.stab_mask = 0x0909;
+                    st.stab_mask = 0x0109;
                     st.bass_pat = [11, 8, 10, 6];
                     st.sc = 0.6;
                 } else {
@@ -252,6 +255,7 @@ impl Comp {
                     st.mel_rh = 1;
                     st.sc = 0.5;
                 }
+                st.gain = 0.85;
                 st.pad2 = P_CHOIR_BIG;
                 st.bass = P_BASS;
                 st.arp = P_SPICCATO;
@@ -304,10 +308,9 @@ impl Comp {
                 }
             }
             X_GHOST => {
-                // a slow pulse alone at first; everything doubles at the top tier
-                if tier < 3 {
-                    l.arp = l.arp.min(1);
-                }
+                // a slow pulse alone at first; the drums and the bass double at the top tier while
+                // the music box keeps its lullaby tempo
+                l.arp = l.arp.min(1);
                 if tier == 1 {
                     l.hats = 0;
                 }
@@ -348,7 +351,7 @@ impl Comp {
             }
             // static and storm wind
             X_STORM => {
-                pool.drum(owner, T_TEX, 2, K_CRACKLE, 0.28, 0.0, &[40.0, 0.09, 0.0, 0.0, 0.0, 0.0]);
+                pool.drum(owner, T_TEX, 2, K_CRACKLE, 0.36, 0.0, &[40.0, 0.09, 0.0, 0.0, 0.0, 0.0]);
                 pool.drum(owner, T_TEX, 2, K_WIND, 0.08, 0.0, &[900.0, 2.0, 2.0, 0.0, 0.0, 0.0]);
             }
             // a hollow wreck / the void
@@ -364,7 +367,8 @@ impl Comp {
     fn tom_x(&mut self, pool: &mut Pool, owner: u8, track: u8, mul: f32, vel: f32, pan: f32) {
         let k = self.kit;
         let f = mtof((36 + self.tonic.rem_euclid(12)) as f32) * k.tom_f * mul;
-        pool.drum(owner, track, 3, K_TOM, k.tom_g * vel, pan, &[f, k.tom_dec, 0.0, 0.0, 0.0, 0.0]);
+        let max = if track == T_PERC { 2 } else { 3 };
+        pool.drum(owner, track, max, K_TOM, k.tom_g * vel, pan, &[f, k.tom_dec, 0.0, 0.0, 0.0, 0.0]);
     }
 
     pub(super) fn drums_x(&mut self, pool: &mut Pool, owner: u8, s: u8) {
@@ -540,14 +544,14 @@ impl Comp {
             }
             PC_CREAK => {
                 // the wreck: sparse low metal, slightly detuned; chains at the top tier
-                if s % 2 == 1 && self.rng.chance(0.05 + 0.04 * tier as f32) {
+                if s % 2 == 1 && self.rng.chance(0.04 + 0.03 * tier as f32) {
                     let iv = [0, 7, 12][self.rng.int(3) as usize];
                     let f = mtof((pc + 48 + iv) as f32) * (1.0 + 0.02 * self.rng.bi());
-                    pool.drum(owner, T_PERC, 3, K_METAL, pg * (0.5 + 0.3 * self.rng.f()), self.rng.bi() * 0.8, &[f, 1.414, 1.4, 3.5, 0.0, 0.0]);
+                    pool.drum(owner, T_PERC, 3, K_METAL, pg * (0.5 + 0.3 * self.rng.f()), self.rng.bi() * 0.8, &[f, 1.414, 0.8, 3.5, 0.0, 0.0]);
                 }
                 if tier >= 3 && (s == 6 || s == 14) {
                     let f = mtof((pc + 60) as f32);
-                    pool.drum(owner, T_PERC, 3, K_METAL, pg * 0.6, if s == 6 { -0.4 } else { 0.4 }, &[f, 2.76, 0.5, 4.0, 0.0, 0.0]);
+                    pool.drum(owner, T_PERC, 3, K_METAL, pg * 0.6, if s == 6 { -0.4 } else { 0.4 }, &[f, 2.76, 0.35, 4.0, 0.0, 0.0]);
                 }
             }
             PC_ZAP => {
@@ -559,11 +563,11 @@ impl Comp {
             }
             PC_TAIKO => {
                 // taiko ensemble: 3-3-2 ostinato, denser at the top
-                let mask: u16 = if tier >= 3 { 0xcd4d } else { 0xc249 };
+                let mask: u16 = if tier >= 3 { 0xc24d } else { 0xc249 };
                 if tier >= 2 && mask & (1u16 << s) != 0 {
                     let low = s == 0 || s == 8;
                     let mul = if low { 0.62 } else if s >= 14 { 0.95 } else { 0.8 };
-                    let vel = if low { 0.95 } else { 0.55 + 0.15 * self.rng.f() };
+                    let vel = if low { 0.5 } else { 0.28 + 0.08 * self.rng.f() };
                     let pan = if s % 2 == 0 { -0.25 } else { 0.25 };
                     self.tom_x(pool, owner, T_PERC, mul, vel, pan);
                 }
@@ -640,7 +644,7 @@ impl Comp {
                 if s == 0 && tier >= 2 && drums && self.bar_in % 4 == 0 {
                     pool.drum(owner, T_FX2, 2, K_IMPACT, 0.2, 0.0, &[65.0, 30.0, 1.6, 0.4, 0.0, 0.0]);
                 }
-                if boss && s == 0 && tier >= 2 && self.bar_in % 2 == 0 {
+                if boss && s == 0 && tier >= 2 && self.bar_in % 4 == 0 {
                     pool.synth(owner, T_FX2, 3, P_BELL_TOLL, (pc + 60) as f32, 0.6, (self.spb * 12.0) as i32, 0.2, 1.0, 0.0);
                 }
             }
