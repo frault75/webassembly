@@ -47,6 +47,8 @@ pub struct Creature {
     pub pace: f32,     // how fast it moves, times its kind's
     pub patience: f32, // how long it stands and listens
     pub stalker: f32,  // 0..1: how often it prowls toward your last noise, and how little it clicks
+    pub sensed: bool,  // it felt someone close and stands still, listening, before going to look
+    pub sense_t: f32,
 }
 
 pub struct Stats {
@@ -59,10 +61,11 @@ pub struct Stats {
 
 pub fn stats(k: u8) -> Stats {
     match k {
-        kind::HURLEUR => Stats { hearing: 0.85, wander: 1.0, search: 1.9, hunt: 3.7, radius: 0.35 },
+        // A running player (4.1 m/s) stays just ahead of the fastest; walking, they catch you.
+        kind::HURLEUR => Stats { hearing: 0.85, wander: 1.0, search: 1.9, hunt: 3.5, radius: 0.35 },
         kind::COLOSSE => Stats { hearing: 1.7, wander: 0.7, search: 1.4, hunt: 2.7, radius: 0.6 },
-        kind::MUET => Stats { hearing: 1.0, wander: 1.1, search: 2.0, hunt: 3.9, radius: 0.32 },
-        _ => Stats { hearing: 1.0, wander: 1.1, search: 2.1, hunt: 4.3, radius: 0.32 },
+        kind::MUET => Stats { hearing: 1.0, wander: 1.1, search: 2.0, hunt: 3.6, radius: 0.32 },
+        _ => Stats { hearing: 1.0, wander: 1.1, search: 2.1, hunt: 3.9, radius: 0.32 },
     }
 }
 
@@ -89,6 +92,8 @@ impl Creature {
             pace: rng.range(0.9, 1.12),
             patience: rng.range(0.6, 1.8),
             stalker: rng.f() * rng.f(),
+            sensed: false,
+            sense_t: 0.0,
         }
     }
 

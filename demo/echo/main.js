@@ -431,6 +431,11 @@ function onEvents(ev, h) {
       case EV.CHIME:
         audio.sfx("carillon", { ...place(x, y, z, h), gain: (a ? 1 : 0.6) * Math.min(1.6, run.perks[PERK.chime]) });
         break;
+      case EV.SENSE:
+        // It felt the air move, right there: freeze, or slip away.
+        audio.sfx("grognement", { ...place(x, y, z, h), gain: 0.6, pitch: 0.8 * (CREATURES[b]?.pitch ?? 1) });
+        vibrate(40);
+        break;
       case EV.GLINT:
         // A seal nearby hums: find it by ear.
         audio.sfx("sceau", { ...place(x, y, z, h), gain: 0.22, pitch: 1.9 });

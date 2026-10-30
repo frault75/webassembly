@@ -344,10 +344,6 @@ pub fn generate(seed: u64, depth: u32) -> Level {
             }
         }
     }
-    // What stands in the rooms.
-    for r in lv.rooms.clone().iter() {
-        furnish(&mut lv, &mut rng, *r, theme);
-    }
     // Spawn, exit, seals, pebbles, the page, the lairs.
     let (sx, sz) = lv.rooms[0].center();
     lv.spawn = (sx, sz);
@@ -362,6 +358,13 @@ pub fn generate(seed: u64, depth: u32) -> Level {
     order.sort_by(|a, b| room_d(&lv, &lv.rooms[*b], &dist).partial_cmp(&room_d(&lv, &lv.rooms[*a], &dist)).unwrap_or(std::cmp::Ordering::Equal));
     let exit_room = lv.rooms[*order.first().unwrap_or(&0)];
     place_exit(&mut lv, &mut rng, exit_room);
+    // What stands in the rooms, never in the way: the spawn, the door, every way in stay reachable.
+    for (ri, r) in lv.rooms.clone().iter().enumerate() {
+        let keep = if ri == 0 { Some(lv.spawn) } else if r.x == exit_room.x && r.z == exit_room.z { Some(lv.exit) } else { None };
+        furnish(&mut lv, &mut rng, *r, theme, keep);
+    }
+    // Rooms touch and overlap: one's furniture can still close another's door. Clear the way.
+    unblock(&mut lv);
     let seals = (1 + depth / 2).min(4) as usize;
     let mut used = vec![order.first().copied().unwrap_or(0)];
     for &ri in order.iter().skip(1) {
@@ -404,6 +407,41 @@ pub fn generate(seed: u64, depth: u32) -> Level {
 }
 
 impl Level {
+    // For the tests: can a body walk from a to b, around the walls and the furniture? (25 cm grid)
+    pub fn walkable(&self, a: (f32, f32), b: (f32, f32)) -> bool {
+        const RES: f32 = 0.25;
+        const BODY: f32 = 0.28;
+        let (nx, nz) = ((self.w as f32 * CELL / RES) as i32, (self.h as f32 * CELL / RES) as i32);
+        let free = |gx: i32, gz: i32| {
+            let (x, z) = ((gx as f32 + 0.5) * RES, (gz as f32 + 0.5) * RES);
+            let (mut px, mut pz) = (x, z);
+            let (i, j) = self.cell_of(x, z);
+            self.open(i, j) && !self.collide(&mut px, &mut pz, BODY, 0.0, 1.7)
+        };
+        let g = |p: (f32, f32)| (((p.0 / RES) as i32).clamp(0, nx - 1), ((p.1 / RES) as i32).clamp(0, nz - 1));
+        let (s, t) = (g(a), g(b));
+        let mut seen = vec![false; (nx * nz) as usize];
+        let mut stack = vec![s];
+        seen[(s.1 * nx + s.0) as usize] = true;
+        while let Some((x, z)) = stack.pop() {
+            if (x - t.0).abs() <= 2 && (z - t.1).abs() <= 2 {
+                return true;
+            }
+            for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let (ax, az) = (x + dx, z + dz);
+                if ax < 0 || az < 0 || ax >= nx || az >= nz {
+                    continue;
+                }
+                let k = (az * nx + ax) as usize;
+                if !seen[k] && free(ax, az) {
+                    seen[k] = true;
+                    stack.push((ax, az));
+                }
+            }
+        }
+        false
+    }
+
     pub fn index_props(&mut self) {
         for c in self.cell_props.iter_mut() {
             c.clear();
@@ -438,7 +476,198 @@ fn free_spot(lv: &Level, rng: &mut Rng, r: Room) -> Option<(f32, f32)> {
     None
 }
 
-fn furnish(lv: &mut Level, rng: &mut Rng, r: Room, theme: u8) {
+// Does a body of radius r stand clear of the rock at (x, z)? The same test as collide(),
+// corners included.
+fn clear_of_rock(lv: &Level, x: f32, z: f32, r: f32) -> bool {
+    let (ci, cj) = lv.cell_of(x, z);
+    if !lv.open(ci, cj) {
+        return false;
+    }
+    for dj in -1..=1 {
+        for di in -1..=1 {
+            let (i, j) = (ci + di, cj + dj);
+            if lv.open(i, j) {
+                continue;
+            }
+            let (x0, z0) = (i as f32 * CELL, j as f32 * CELL);
+            let (dx, dz) = (x - clamp(x, x0, x0 + CELL), z - clamp(z, z0, z0 + CELL));
+            if dx * dx + dz * dz < r * r {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+// Can a body (0.3 m in radius, up to 1.8 m tall) go from every way into the room to every free
+// spot of it, and to `keep`? On a grid of 25 cm, the boxes grown by the body's radius.
+fn passable(lv: &Level, r: Room, keep: Option<(f32, f32)>) -> bool {
+    const RES: f32 = 0.25;
+    const BODY: f32 = 0.3;
+    let (nx, nz) = ((r.w as f32 * CELL / RES) as i32, (r.h as f32 * CELL / RES) as i32);
+    let (x0, z0) = (r.x as f32 * CELL, r.z as f32 * CELL);
+    let at = |gx: i32, gz: i32| (x0 + (gx as f32 + 0.5) * RES, z0 + (gz as f32 + 0.5) * RES);
+    let mut free = vec![true; (nx * nz) as usize];
+    for gz in 0..nz {
+        for gx in 0..nx {
+            let (cx, cz) = at(gx, gz);
+            // Against a wall (not a way in), the body does not fit.
+            let mut ok = clear_of_rock(lv, cx, cz, BODY);
+            for p in lv.props.iter() {
+                if p.max.y > 0.35 && p.min.y < 1.8 && cx > p.min.x - BODY && cx < p.max.x + BODY && cz > p.min.z - BODY && cz < p.max.z + BODY {
+                    ok = false;
+                    break;
+                }
+            }
+            free[(gz * nx + gx) as usize] = ok;
+        }
+    }
+    // Flood from the first free spot.
+    let Some(start) = free.iter().position(|&f| f) else { return false };
+    let mut seen = vec![false; free.len()];
+    let mut stack = vec![start];
+    seen[start] = true;
+    while let Some(c) = stack.pop() {
+        let (gx, gz) = (c as i32 % nx, c as i32 / nx);
+        for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let (ax, az) = (gx + dx, gz + dz);
+            if ax < 0 || az < 0 || ax >= nx || az >= nz {
+                continue;
+            }
+            let k = (az * nx + ax) as usize;
+            if free[k] && !seen[k] {
+                seen[k] = true;
+                stack.push(k);
+            }
+        }
+    }
+    // No pocket left out (an item could fall in it)...
+    if free.iter().zip(seen.iter()).any(|(&f, &s)| f && !s) {
+        return false;
+    }
+    // ...every way in reaches the room...
+    for gz in 0..nz {
+        for gx in 0..nx {
+            if gx != 0 && gz != 0 && gx != nx - 1 && gz != nz - 1 {
+                continue;
+            }
+            let (cx, cz) = at(gx, gz);
+            let (ci, cj) = lv.cell_of(cx, cz);
+            for (di, dj, edge) in [(-1, 0, gx == 0), (1, 0, gx == nx - 1), (0, -1, gz == 0), (0, 1, gz == nz - 1)] {
+                if !edge || !lv.open(ci + di, cj + dj) {
+                    continue;
+                }
+                // A way in: some spot along it must be reached.
+                let along: Vec<usize> = (0..(CELL / RES) as i32)
+                    .map(|s| {
+                        let (bx, bz) = if di != 0 { (gx, (cj - r.z) * (CELL / RES) as i32 + s) } else { ((ci - r.x) * (CELL / RES) as i32 + s, gz) };
+                        (bz.clamp(0, nz - 1) * nx + bx.clamp(0, nx - 1)) as usize
+                    })
+                    .collect();
+                if !along.iter().any(|&k| seen[k]) {
+                    return false;
+                }
+            }
+        }
+    }
+    // ...and so does the spot to keep (the spawn, the way out).
+    if let Some((kx, kz)) = keep {
+        let gx = (((kx - x0) / RES) as i32).clamp(0, nx - 1);
+        let gz = (((kz - z0) / RES) as i32).clamp(0, nz - 1);
+        if !seen[(gz * nx + gx) as usize] {
+            return false;
+        }
+    }
+    true
+}
+
+// Every spot a body fits in, on a grid of 25 cm, must be reachable on foot from the spawn: while
+// some are not, take away a piece of furniture that stands between the two.
+fn unblock(lv: &mut Level) {
+    const RES: f32 = 0.25;
+    const BODY: f32 = 0.3;
+    let (nx, nz) = ((lv.w as f32 * CELL / RES) as i32, (lv.h as f32 * CELL / RES) as i32);
+    let blocks = |p: &Prop| p.max.y > 0.35 && p.min.y < 1.8 && p.mat != mat::EXIT;
+    for _ in 0..24 {
+        lv.index_props();
+        let at = |gx: i32, gz: i32| ((gx as f32 + 0.5) * RES, (gz as f32 + 0.5) * RES);
+        let mut free = vec![false; (nx * nz) as usize];
+        for gz in 0..nz {
+            for gx in 0..nx {
+                let (x, z) = at(gx, gz);
+                if !clear_of_rock(lv, x, z, BODY) {
+                    continue;
+                }
+                let (ci, cj) = lv.cell_of(x, z);
+                let mut ok = true;
+                'n: for dj in -1..=1 {
+                    for di in -1..=1 {
+                        if let Some(k) = lv.idx(ci + di, cj + dj) {
+                            for &pi in lv.cell_props[k].iter() {
+                                let p = &lv.props[pi as usize];
+                                if blocks(p) && x > p.min.x - BODY && x < p.max.x + BODY && z > p.min.z - BODY && z < p.max.z + BODY {
+                                    ok = false;
+                                    break 'n;
+                                }
+                            }
+                        }
+                    }
+                }
+                free[(gz * nx + gx) as usize] = ok;
+            }
+        }
+        let g = |p: (f32, f32)| ((((p.1 / RES) as i32).clamp(0, nz - 1)) * nx + ((p.0 / RES) as i32).clamp(0, nx - 1)) as usize;
+        let start = g(lv.spawn);
+        let mut seen = vec![false; free.len()];
+        let mut stack = vec![start];
+        seen[start] = true;
+        while let Some(c) = stack.pop() {
+            let (gx, gz) = (c as i32 % nx, c as i32 / nx);
+            for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let (ax, az) = (gx + dx, gz + dz);
+                if ax < 0 || az < 0 || ax >= nx || az >= nz {
+                    continue;
+                }
+                let k = (az * nx + ax) as usize;
+                if free[k] && !seen[k] {
+                    seen[k] = true;
+                    stack.push(k);
+                }
+            }
+        }
+        if free.iter().zip(seen.iter()).all(|(&f, &s)| !f || s) {
+            return;
+        }
+        // The furniture with reached ground on one side and unreached ground on the other.
+        let mut culprits: Vec<usize> = Vec::new();
+        for (pi, p) in lv.props.iter().enumerate() {
+            if !blocks(p) {
+                continue;
+            }
+            let (x0, z0) = (((p.min.x - BODY) / RES) as i32 - 1, ((p.min.z - BODY) / RES) as i32 - 1);
+            let (x1, z1) = (((p.max.x + BODY) / RES) as i32 + 1, ((p.max.z + BODY) / RES) as i32 + 1);
+            let (mut reached, mut lost) = (false, false);
+            for gz in z0.max(0)..=z1.min(nz - 1) {
+                for gx in x0.max(0)..=x1.min(nx - 1) {
+                    let k = (gz * nx + gx) as usize;
+                    reached |= seen[k];
+                    lost |= free[k] && !seen[k];
+                }
+            }
+            if reached && lost {
+                culprits.push(pi);
+            }
+        }
+        if culprits.is_empty() {
+            return;
+        }
+        for pi in culprits.into_iter().rev() {
+            lv.props.remove(pi);
+        }
+    }
+}
+
+fn furnish(lv: &mut Level, rng: &mut Rng, r: Room, theme: u8, keep: Option<(f32, f32)>) {
     let (x0, z0) = (r.x as f32 * CELL, r.z as f32 * CELL);
     let (x1, z1) = ((r.x + r.w) as f32 * CELL, (r.z + r.h) as f32 * CELL);
     let big = r.w >= 5 && r.h >= 5;
@@ -449,13 +678,18 @@ fn furnish(lv: &mut Level, rng: &mut Rng, r: Room, theme: u8) {
         let mut z = z0 + 3.0;
         while z < z1 - 2.5 {
             for x in [x0 + 3.0, x1 - 3.0] {
+                let start = lv.props.len();
                 boxp(lv, x, z, 0.8, r.ceil, 0.8, 0.0, m);
+                if !passable(lv, r, keep) {
+                    lv.props.truncate(start);
+                }
             }
             z += step;
         }
     }
     let n = (r.w * r.h / 4).max(1) as i32;
     for _ in 0..rng.int(1, n + 1) {
+        let start = lv.props.len();
         let x = rng.range(x0 + 0.8, x1 - 0.8);
         let z = rng.range(z0 + 0.8, z1 - 0.8);
         // Keep the middle of small rooms free to walk.
@@ -480,7 +714,7 @@ fn furnish(lv: &mut Level, rng: &mut Rng, r: Room, theme: u8) {
                 }
             },
             1 => match rng.int(0, 2) {
-                0 => boxp(lv, x, z, 0.35, 0.35, CELL * 2.0, r.ceil - 0.8, mat::METAL), // pipe
+                0 => boxp(lv, x, z, 0.35, 0.35, CELL * 2.0, (r.ceil - 0.8).max(1.95), mat::METAL), // pipe, overhead
                 1 => boxp(lv, x, z, 0.9, 1.2, 0.9, 0.0, mat::METAL),                  // tank
                 _ => boxp(lv, x, z, 1.4, 0.15, 1.4, 0.0, mat::METAL),                 // grate
             },
@@ -504,15 +738,28 @@ fn furnish(lv: &mut Level, rng: &mut Rng, r: Room, theme: u8) {
                 boxp(lv, x, z, rng.range(0.3, 1.1), hgt, rng.range(0.3, 1.1), 0.0, mat::FLESH);
             }
         }
+        if !passable(lv, r, keep) {
+            lv.props.truncate(start);
+        }
     }
 }
 
 fn place_exit(lv: &mut Level, rng: &mut Rng, r: Room) {
-    // A tall door set against one of the room's walls.
-    let side = rng.int(0, 3);
+    // A tall door set against one of the room's walls, a solid one: never across a way in.
     let (x0, z0) = (r.x as f32 * CELL, r.z as f32 * CELL);
     let (x1, z1) = ((r.x + r.w) as f32 * CELL, (r.z + r.h) as f32 * CELL);
     let (mx, mz) = ((x0 + x1) * 0.5, (z0 + z1) * 0.5);
+    let solid_behind = |side: i32| {
+        let span = |a: f32| [lv.cell_of(a - 0.8, 0.0).0, lv.cell_of(a + 0.8 - 1e-3, 0.0).0];
+        match side {
+            0 => span(mx).iter().all(|&i| !lv.open(i, r.z - 1)),
+            1 => span(mx).iter().all(|&i| !lv.open(i, r.z + r.h)),
+            2 => span(mz).iter().all(|&j| !lv.open(r.x - 1, j)),
+            _ => span(mz).iter().all(|&j| !lv.open(r.x + r.w, j)),
+        }
+    };
+    let first = rng.int(0, 3);
+    let side = (0..4).map(|k| (first + k) % 4).find(|&s| solid_behind(s)).unwrap_or(first);
     let (x, z, sx, sz, f) = match side {
         0 => (mx, z0 + 0.1, 1.4, 0.2, (0.0, 1.0)),
         1 => (mx, z1 - 0.1, 1.4, 0.2, (0.0, -1.0)),

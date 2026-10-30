@@ -146,6 +146,10 @@ pub extern "C" fn path_length(x0: f32, z0: f32, x1: f32, z1: f32) -> f32 {
     g.level.idx(i, j).map_or(f32::INFINITY, |k| f[k])
 }
 #[no_mangle]
+pub extern "C" fn walkable(x0: f32, z0: f32, x1: f32, z1: f32) -> u32 {
+    game().level.walkable((x0, z0), (x1, z1)) as u32
+}
+#[no_mangle]
 pub extern "C" fn place_player(x: f32, z: f32) {
     let g = game();
     g.player.x = x;

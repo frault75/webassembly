@@ -33,6 +33,7 @@ pub mod ev {
     pub const HUNT: f32 = 20.0;
     pub const HEARD: f32 = 21.0;
     pub const GLINT: f32 = 22.0;
+    pub const SENSE: f32 = 23.0;
 }
 
 // The perks the page sends, index by index (1 = no change).
@@ -207,6 +208,12 @@ impl Game {
             };
             let (x, z) = (lair.0 + g.rng.range(-1.5, 1.5), lair.1 + g.rng.range(-1.5, 1.5));
             let mut c = Creature::new(k, x, z, &mut g.rng);
+            if depth == 0 {
+                // The first one is gentler: harder of hearing, slower, and no stalker.
+                c.ears *= 0.75;
+                c.pace *= 0.9;
+                c.stalker = 0.0;
+            }
             let (mut cx, mut cz) = (c.x, c.z);
             g.level.collide(&mut cx, &mut cz, 0.6, 0.0, 1.8);
             c.x = cx;
@@ -254,7 +261,9 @@ impl Game {
             let (i, j) = self.level.cell_of(c.x, c.z);
             let Some(k) = self.level.idx(i, j) else { continue };
             let d = flow[k];
-            let ears = creatures::stats(c.kind).hearing * c.ears * if source >= 0 { 1.0 } else { detect };
+            // Standing still and listening, they hear better.
+            let still = if c.state == st::LISTEN { 1.3 } else { 1.0 };
+            let ears = creatures::stats(c.kind).hearing * c.ears * still * if source >= 0 { 1.0 } else { detect };
             if !d.is_finite() || d > loud * ears {
                 continue;
             }
@@ -406,7 +415,7 @@ impl Game {
             let (rays, range, life, loud, gain) = if run {
                 (900, 17.0, 3.2, 15.0 * self.perks[perk::RUN_VOLUME], 0.95)
             } else if sneak {
-                (200, 5.5, 2.0, 2.6, 0.55)
+                (200, 5.5, 2.0, 1.5, 0.55)
             } else {
                 (600, 12.0, 3.0, 7.0, 0.9)
             };
@@ -547,21 +556,29 @@ impl Game {
         for id in 0..n {
             let mut c = std::mem::replace(&mut self.creatures[id], Creature::new(0, 0.0, 0.0, &mut Rng::new(1)));
             let s = creatures::stats(c.kind);
+            let was = c.state;
             c.timer -= dt;
             c.click_t -= dt;
+            c.sense_t -= dt;
             c.alert = (c.alert - dt * 0.2).max(0.0);
-            let pace = c.pace
-                * match c.state {
-                    st::HUNT => s.hunt,
-                    st::INVESTIGATE => s.search,
-                    st::WANDER => s.wander,
-                    _ => 0.0,
-                };
+            let pace = match c.state {
+                st::HUNT => (s.hunt * c.pace).min(4.0),
+                st::INVESTIGATE => s.search * c.pace,
+                st::WANDER => s.wander * c.pace,
+                _ => 0.0,
+            };
             match c.state {
                 st::STUNNED | st::LISTEN => {
                     c.speed = approach(c.speed, 0.0, dt * 4.0);
                     if c.timer <= 0.0 {
-                        c.state = st::WANDER;
+                        if c.sensed {
+                            // Nothing more to hear: it goes to feel where the air moved.
+                            c.sensed = false;
+                            c.state = st::INVESTIGATE;
+                            self.level.flow(c.tx, c.tz, &mut c.flow);
+                        } else {
+                            c.state = st::WANDER;
+                        }
                         c.timer = 0.0;
                     }
                 }
@@ -636,9 +653,24 @@ impl Game {
             } else {
                 danger = danger.max((1.0 - d / 7.0) * 0.4);
             }
-            // The grab.
+            // The grab: only when it knows something is there. One that was only wandering
+            // feels the air first, freezes and sniffs: a second or two to slip away in silence.
             let reach = s.radius * c.scale + 0.45;
-            if self.state == 0 && c.state != st::STUNNED && d < reach {
+            let aware = [c.state, was].iter().any(|&q| q == st::HUNT || q == st::INVESTIGATE);
+            if self.state == 0 && !aware && c.state != st::STUNNED && !c.sensed && c.sense_t <= 0.0 && d < reach + 1.7 {
+                let (ci, cj) = self.level.cell_of(c.x, c.z);
+                let near = self.level.idx(ci, cj).and_then(|k| self.ear.get(k).copied()).map_or(false, |p| p < 4.5);
+                if near {
+                    c.state = st::LISTEN;
+                    c.sensed = true;
+                    c.sense_t = 6.0;
+                    c.timer = self.rng.range(1.1, 1.8);
+                    c.tx = px;
+                    c.tz = pz;
+                    out.push((ev::SENSE, head, id as i32, 320, 5.0, 0.8));
+                }
+            }
+            if self.state == 0 && aware && d < reach {
                 if self.player.chances > 0 {
                     self.player.chances -= 1;
                     c.state = st::STUNNED;

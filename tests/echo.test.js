@@ -63,16 +63,20 @@ test('every maze is open from the spawn to the way out and to every seal, the sa
   for (const seed of [1, 7, 42, 1234, 99991]) {
     for (let depth = 0; depth < 8; depth++) {
       const e = level(seed, depth);
-      const h = e.hud();
+      // A copy: walkable() grows the memory, which empties the views on it.
+      const h = [...e.hud()];
       const [x, z] = [h[HUD.x], h[HUD.z]];
       assert.equal(e.w.level_open(x, z), 1, `spawn in the rock (seed ${seed}, depth ${depth})`);
       const toExit = e.w.path_length(x, z, h[HUD.exitX], h[HUD.exitZ]);
       assert.ok(Number.isFinite(toExit) && toExit > 15, `no way out (seed ${seed}, depth ${depth}): ${toExit}`);
+      // And on foot, around the furniture: nothing blocks a doorway or hides a seal.
+      assert.equal(e.w.walkable(x, z, h[HUD.exitX], h[HUD.exitZ]), 1, `the way out is blocked (seed ${seed}, depth ${depth})`);
       const need = h[HUD.sealsNeed];
       assert.ok(need >= 1 && need <= 4);
       for (let i = 0; i < need; i++) {
         const d = e.w.path_length(x, z, e.w.seal_pos(i, 0), e.w.seal_pos(i, 1));
         assert.ok(Number.isFinite(d), `seal ${i} walled in (seed ${seed}, depth ${depth})`);
+        assert.equal(e.w.walkable(x, z, e.w.seal_pos(i, 0), e.w.seal_pos(i, 1)), 1, `seal ${i} out of reach (seed ${seed}, depth ${depth})`);
       }
       assert.ok(h[HUD.creatures] >= 1 && h[HUD.creatures] <= 8);
       assert.ok(h[HUD.size] >= 40 && h[HUD.size] <= 110);
@@ -205,19 +209,37 @@ test('a level: the door stays shut until every seal is taken, then the way out e
   assert.equal(e.hud()[HUD.state], 2);
 });
 
+test('one that was only wandering feels you first and freezes: time to slip away', () => {
+  const e = level(17, 0);
+  const c = e.creatures();
+  e.w.place_player(c[0] + 1.2, c[2]);
+  const seen = run(e, 0.5);
+  assert.equal(seen[EV.SENSE], 1);
+  assert.equal(seen[EV.GRAB], undefined);
+  assert.equal(e.w.creature_state(0), 1, 'it should stand and listen');
+  // Stay there, and it comes to feel where the air moved.
+  const later = run(e, 4);
+  assert.equal(later[EV.GRAB], 1);
+});
+
+// A creature that has heard you, and you right against it.
+function cornered(perks) {
+  const e = level(17, 0, perks);
+  const c = e.creatures();
+  e.w.test_noise(c[0] + 0.2, 1, c[2], 20);
+  e.w.place_player(c[0] + 0.2, c[2]);
+  return e;
+}
+
 test('caught: the grab ends the descent, unless a second breath saves you once', () => {
-  const caught = level(17, 0);
-  let c = caught.creatures();
-  caught.w.place_player(c[0] + 0.2, c[2]);
+  const caught = cornered(ones());
   let seen = run(caught, 0.3);
   assert.equal(seen[EV.GRAB], 1);
   assert.equal(caught.hud()[HUD.state], 1);
   const perks = ones();
   PERKS.find((p) => p.name === 'Second souffle').apply(perks, { stones: 3 });
-  const saved = level(17, 0, perks);
+  const saved = cornered(perks);
   assert.equal(saved.hud()[HUD.chances], 1);
-  c = saved.creatures();
-  saved.w.place_player(c[0] + 0.2, c[2]);
   seen = run(saved, 0.3);
   assert.equal(seen[EV.SURVIVE], 1);
   assert.equal(saved.hud()[HUD.state], 0);
@@ -231,7 +253,8 @@ test('stones fly, land with a sound the creatures hear, and can be picked up aga
   const seen = run(e, 2.5);
   assert.equal(seen[EV.THROW], 1);
   assert.ok(seen[EV.IMPACT] >= 1, 'the stone never landed');
-  assert.equal(e.hud()[HUD.stones], s0 - 1);
+  // One fewer, unless a pebble was picked up on the way.
+  assert.equal(e.hud()[HUD.stones], s0 - 1 + (seen[EV.PEBBLE] ?? 0));
   const p = PERKS.find((q) => q.name === 'Poches profondes');
   const v = ones();
   p.apply(v, { stones: 3 });
