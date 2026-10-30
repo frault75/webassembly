@@ -409,7 +409,7 @@ pub fn update_part(g: &mut Game, i: usize, e: &mut Enemy, dt: f32) {
                     let owner = b.clone();
                     laser(g, &owner, slot, mx, my, e.angle - sweep * 1.0, sweep, 12.0, 1.0, 1.4, col);
                 } else {
-                    for k in 0..3 {
+                    for k in 0..(3 + phase.min(1) as i32) {
                         let jitter = g.rng.range(-0.06, 0.06);
                         let idx = g.bullet(e.x + e.angle.cos() * 16.0, e.y + e.angle.sin() * 16.0, e.angle + jitter, 200.0 * bs, S::BalleRonde, col);
                         if idx != usize::MAX {
@@ -518,17 +518,16 @@ fn hammer(g: &mut Game, e: &mut Enemy, b: &Enemy, dt: f32) {
                 g.shake = 10.0;
                 g.waves.push(crate::world::Wave { x: head.0, y: head.1, t: 0.0, max: 0.5, size: 160.0, strength: 1.1 });
                 let off = g.rng.range(0.0, TAU);
-                g.ring(head.0, head.1, 14 + 2 * phase as i32, off, 130.0 * bs, S::BalleRonde, g.pal.bullets[0]);
-                if phase >= 1 {
-                    // A wall of sparks across the screen, with one way through.
-                    let gap = g.rng.range(50.0, W - 50.0);
-                    let mut x = 10.0;
-                    while x < W - 5.0 {
-                        if (x - gap).abs() > 34.0 {
-                            g.bullet(x, head.1, HALF_PI, 105.0 * bs, S::BalleEtoile, g.pal.bullets[2]);
-                        }
-                        x += 21.0;
+                g.ring(head.0, head.1, 18 + 2 * phase as i32, off, 150.0 * bs, S::BalleRonde, g.pal.bullets[0]);
+                // A wall of sparks across the screen, with one way through (narrower later).
+                let gap = g.rng.range(50.0, W - 50.0);
+                let half = [40.0, 34.0, 30.0][phase as usize];
+                let mut x = 10.0;
+                while x < W - 5.0 {
+                    if (x - gap).abs() > half {
+                        g.bullet(x, head.1, HALF_PI, (110.0 + 15.0 * phase as f32) * bs, S::BalleEtoile, g.pal.bullets[2]);
                     }
+                    x += 20.0;
                 }
                 for _ in 0..12 {
                     let a = g.fx_rng.range(0.0, TAU);
@@ -860,7 +859,7 @@ fn titan(g: &mut Game, slot: i32, e: &mut Enemy, phase: u8, dt: f32) {
     let cols = g.pal.bullets;
     let (x, y) = (e.x, e.y);
     if e.timer <= 0.0 {
-        e.timer = [2.3, 1.7, 1.15][phase as usize] * g.rng.range(0.85, 1.15);
+        e.timer = [1.9, 1.45, 1.0][phase as usize] * g.rng.range(0.85, 1.15);
         let mut idle: Vec<usize> = Vec::new();
         for (j, o) in g.enemies.iter().enumerate() {
             if o.alive && o.kind == k::BOSS && !o.boss && o.parent == slot && o.state == 0 {
@@ -879,21 +878,27 @@ fn titan(g: &mut Game, slot: i32, e: &mut Enemy, phase: u8, dt: f32) {
         }
     }
     if e.a <= 0.0 {
-        e.a = [1.5, 1.1, 0.8][phase as usize];
-        // Molten blobs lobbed up from the furnace, falling around you.
-        let n = g.rng.int(3, 5);
+        e.a = [1.3, 1.0, 0.75][phase as usize];
+        // Molten blobs lobbed up from the furnace, falling around you: each one aimed at a spot
+        // near the ship, on a ballistic arc.
+        let n = g.rng.int(3, 5) + phase as i32;
+        let grav = 170.0 * bs;
         for _ in 0..n {
-            let a = -HALF_PI + g.rng.range(-1.1, 1.1);
-            let sp = g.rng.range(120.0, 220.0);
-            let idx = g.bullet(x, y + 40.0, a, sp, S::BalleAnneau, cols[0]);
+            let tx = clamp(g.player.x + g.rng.range(-90.0, 90.0), 10.0, W - 10.0);
+            let ty = g.player.y + g.rng.range(-40.0, 20.0);
+            let (ox, oy) = (x, y + 40.0);
+            let flight = g.rng.range(1.5, 2.2);
+            let vx = (tx - ox) / flight;
+            let vy = (ty - oy - 0.5 * grav * flight * flight) / flight;
+            let idx = g.bullet(ox, oy, vy.atan2(vx), len(vx, vy), S::BalleAnneau, cols[0]);
             if idx != usize::MAX {
-                g.eb.ay[idx] = 170.0 * bs;
+                g.eb.ay[idx] = grav;
             }
         }
     }
     e.c -= dt;
-    if phase >= 1 && e.c <= 0.0 {
-        e.c = if phase == 2 { g.rng.range(3.4, 4.4) } else { g.rng.range(4.6, 5.8) };
+    if e.c <= 0.0 {
+        e.c = [6.5, 4.8, 3.6][phase as usize] * g.rng.range(0.85, 1.15);
         // Fire breath: a wide beam down from the furnace that sweeps one way or the other.
         let sweep = g.rng.range(0.3, 0.45) * g.rng.sign();
         let a = HALF_PI + g.rng.range(-0.3, 0.3) - sweep * 0.8;
@@ -943,8 +948,8 @@ fn argo(g: &mut Game, e: &mut Enemy, phase: u8, dt: f32) {
         2 => {
             e.alpha = 0.0;
             // Spectral rain while it is gone.
-            if g.rng.chance(dt * 3.0) {
-                rain(g, 2, S::BalleAnneau, cols[0], 120.0 * bs);
+            if g.rng.chance(dt * 5.0) {
+                rain(g, 3, S::BalleAnneau, cols[0], 130.0 * bs);
             }
             if e.c <= 0.0 {
                 e.state = 3;
@@ -969,20 +974,24 @@ fn argo(g: &mut Game, e: &mut Enemy, phase: u8, dt: f32) {
         return;
     }
     if e.timer <= 0.0 {
-        e.timer = [2.0, 1.5, 1.1][phase as usize] * g.rng.range(0.85, 1.15);
-        // A broadside: a row of shots from one side of the hull, chosen at random.
-        let side = g.rng.sign();
-        for k in 0..7 {
-            let ox = side * (30.0 + k as f32 * 10.0);
-            let a = HALF_PI + side * g.rng.range(0.35, 0.75);
-            let idx = g.bullet(x + ox, y + 10.0 + k as f32 * 6.0, a, 150.0 * bs, S::BalleLosange, cols[1]);
-            if idx != usize::MAX {
-                g.eb.life[idx] = -(k as f32) * 0.06;
+        e.timer = [1.6, 1.2, 0.9][phase as usize] * g.rng.range(0.85, 1.15);
+        // A broadside: a row of shots from one side of the hull chosen at random (both, later).
+        let first = g.rng.sign();
+        let sides = if phase == 2 && g.rng.chance(0.5) { 2 } else { 1 };
+        for n in 0..sides {
+            let side = if n == 0 { first } else { -first };
+            for k in 0..9 {
+                let ox = side * (30.0 + k as f32 * 9.0);
+                let a = HALF_PI + side * g.rng.range(0.25, 0.75);
+                let idx = g.bullet(x + ox, y + 10.0 + k as f32 * 6.0, a, 165.0 * bs, S::BalleLosange, cols[1]);
+                if idx != usize::MAX {
+                    g.eb.life[idx] = -(k as f32) * 0.05;
+                }
             }
         }
     }
-    if phase >= 1 && e.a <= 0.0 {
-        e.a = if phase == 2 { g.rng.range(2.4, 3.2) } else { g.rng.range(3.2, 4.2) };
+    if e.a <= 0.0 {
+        e.a = [4.0, 3.0, 2.3][phase as usize] * g.rng.range(0.85, 1.15);
         // Slow torpedoes that bend toward you.
         for s in [-1.0, 1.0] {
             let a = HALF_PI + s * 0.5;
