@@ -382,7 +382,7 @@ uniform vec4 u_waves[${MAX_WAVES}];
 uniform int u_nwaves;
 uniform vec4 u_view;
 uniform vec2 u_canvas;
-uniform float u_chroma, u_flash, u_time, u_bloomK, u_danger, u_vignette;
+uniform float u_chroma, u_flash, u_time, u_bloomK, u_danger, u_vignette, u_pulse;
 uniform vec3 u_hole; // x, y, radius in world units
 vec2 toUv(vec2 world) { vec2 px = u_view.yz + world * u_view.x; return vec2(px.x / u_canvas.x, 1.0 - px.y / u_canvas.y); }
 vec2 toWorld(vec2 uv) { vec2 px = vec2(uv.x, 1.0 - uv.y) * u_canvas; return (px - u_view.yz) / u_view.x; }
@@ -423,7 +423,7 @@ void main() {
   vec2 vv = v_uv - 0.5;
   float vig = 1.0 - dot(vv, vv) * u_vignette;
   col *= vig;
-  col = mix(col, col * vec3(1.15, 0.55, 0.5), u_danger * (0.25 + 0.2 * sin(u_time * 6.0)) * smoothstep(0.15, 0.6, length(vv)));
+  col = mix(col, col * vec3(1.15, 0.55, 0.5), u_danger * (0.25 + 0.2 * u_pulse * sin(u_time * 6.0)) * smoothstep(0.15, 0.6, length(vv)));
   float grain = texture(u_noise, v_uv * u_canvas / 256.0 + fract(u_time * 7.3) * vec2(0.37, 0.71)).a - 0.5;
   col += grain * 0.025;
   o = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);
@@ -752,7 +752,8 @@ export class Renderer {
     gl.uniform1f(p.u.u_station, sky.station);
     gl.uniform1f(p.u.u_veins, sky.veins);
     gl.uniform1f(p.u.u_sun, sky.sun);
-    gl.uniform1f(p.u.u_storm, sky.storm || 0);
+    // Photosensitive mode: no lightning in the storm's clouds.
+    gl.uniform1f(p.u.u_storm, this.safe ? 0 : sky.storm || 0);
     gl.uniform1f(p.u.u_decor, this.decor ?? 1);
     gl.uniform1f(p.u.u_look, look);
     gl.uniform2f(p.u.u_seed, (f.sector * 3.17) % 8, (f.sector * 5.71 + f.loop * 2.3) % 8);
@@ -818,7 +819,7 @@ export class Renderer {
       const n = Math.min(f.lights.length / 8, MAX_LIGHTS);
       for (let i = 0; i < n; i++) {
         const o = i * 8;
-        this.lightData.set([f.lights[o], f.lights[o + 1], f.lights[o + 2], 0, f.lights[o + 3], f.lights[o + 4], f.lights[o + 5], f.lights[o + 6]], i * 8);
+        this.lightData.set([f.lights[o], f.lights[o + 1], f.lights[o + 2], 0, f.lights[o + 3], f.lights[o + 4], f.lights[o + 5], f.lights[o + 6] * (this.safe ? 0.6 : 1)], i * 8);
       }
       gl.uniform4fv(p.u.u_lights, this.lightData);
       gl.uniform1i(p.u.u_nlights, n);
@@ -896,11 +897,12 @@ export class Renderer {
     gl.uniform1i(p.u.u_nwaves, nw);
     gl.uniform4f(p.u.u_view, k, ox, oy, ch);
     gl.uniform2f(p.u.u_canvas, T.w, T.h);
-    gl.uniform1f(p.u.u_chroma, f.chroma + this.warp * 1.5);
+    gl.uniform1f(p.u.u_chroma, (f.chroma + this.warp * 1.5) * (this.safe ? 0.25 : 1));
     gl.uniform1f(p.u.u_flash, f.flash * 0.6);
     gl.uniform1f(p.u.u_time, f.time);
-    gl.uniform1f(p.u.u_bloomK, this.hdr ? 0.9 : 1.4);
+    gl.uniform1f(p.u.u_bloomK, (this.hdr ? 0.9 : 1.4) * (this.safe ? 0.75 : 1));
     gl.uniform1f(p.u.u_danger, f.danger);
+    gl.uniform1f(p.u.u_pulse, this.safe ? 0 : 1);
     gl.uniform1f(p.u.u_vignette, 1.1);
     gl.uniform3f(p.u.u_hole, f.hole[0], f.hole[1], f.hole[2]);
     gl.bindVertexArray(this.vaoFull);

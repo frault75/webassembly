@@ -23,6 +23,8 @@ impl Game {
         lit.clear();
         add.clear();
         let t = self.time;
+        // Photosensitive mode: every blink below becomes steady or slow (under 3 flashes a second).
+        let safe = crate::SAFE.load(std::sync::atomic::Ordering::Relaxed);
 
         // Dust motes, under everything: dim specks that light up inside the gas.
         let mut under = std::mem::take(&mut self.under);
@@ -49,9 +51,10 @@ impl Game {
         order.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
         for &(_, i) in &order {
             let e = &self.enemies[i];
-            let blink = if e.boss && e.invul > 0.0 && e.t > 3.0 { 0.5 + 0.5 * (t * 30.0).sin().abs() } else { 1.0 };
+            let blink = if e.boss && e.invul > 0.0 && e.t > 3.0 { if safe { 0.75 } else { 0.5 + 0.5 * (t * 30.0).sin().abs() } } else { 1.0 };
             // Hit flash: a sharp pop on small ships, a brief blink on the big ones (rationed in damage()).
-            let fl = (e.flash.max(0.0) / 0.08).min(1.0) * if e.boss || e.kind == crate::enemies::k::BOSS { 0.3 } else if e.size >= 2 { 0.5 } else { 1.0 };
+            let fl = (e.flash.max(0.0) / 0.08).min(1.0) * (if e.boss || e.kind == crate::enemies::k::BOSS { 0.3 } else if e.size >= 2 { 0.5 } else { 1.0 })
+                * if safe { 0.4 } else { 1.0 };
             let w = if e.mirror { -e.w } else { e.w };
             let angle = match e.kind {
                 crate::enemies::k::ASTEROIDE | crate::enemies::k::MINE => e.angle,
@@ -107,7 +110,7 @@ impl Game {
         // The player.
         let p = &self.player;
         if p.alive && !p.hidden {
-            let blink = if p.invul > 0.0 && !self.attract { if (t * 24.0).sin() > 0.0 { 1.0 } else { 0.35 } } else { 1.0 };
+            let blink = if p.invul > 0.0 && !self.attract { if safe { 0.6 + 0.25 * (t * 5.0).sin() } else if (t * 24.0).sin() > 0.0 { 1.0 } else { 0.35 } } else { 1.0 };
             let col = p.color();
             let od = p.od_time > 0.0;
             if od {
@@ -140,7 +143,7 @@ impl Game {
                 let lvl = p.lv[up::LASER] as f32;
                 let wdt = 6.0 + 2.0 * lvl;
                 let y = p.y - 22.0 - p.laser_len / 2.0;
-                let flick = 0.85 + 0.15 * (t * 50.0).sin();
+                let flick = if safe { 0.9 } else { 0.85 + 0.15 * (t * 50.0).sin() };
                 // A thinner, dimmer halo: at full level the beam's glow used to wash the screen out.
                 put(&mut add, p.x, y, 0.0, wdt * 2.6, p.laser_len + 30.0, S::Lueur, 0.0, 0.0, col, 0.3 * flick);
                 put(&mut add, p.x, y, 0.0, wdt * 0.8, p.laser_len, S::TirRail, 0.0, 1.0, col.mix(WHITE, 0.7), flick);
@@ -185,7 +188,7 @@ impl Game {
             let rot = l.angle - HALF_PI;
             if l.t < l.charge {
                 let k = l.t / l.charge;
-                let blinkl = 0.4 + 0.6 * (t * 30.0).sin().abs() * k;
+                let blinkl = if safe { 0.4 + 0.6 * k } else { 0.4 + 0.6 * (t * 30.0).sin().abs() * k };
                 put(&mut add, mid.0, mid.1, rot, 2.0 + 2.0 * k, l.len, S::TirRail, 0.0, 1.0, l.col, 0.5 * blinkl);
                 put(&mut add, l.x, l.y, t * 4.0, 24.0 * k, 24.0 * k, S::EclatLumiere, 0.0, 0.0, l.col, k);
             } else {

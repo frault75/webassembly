@@ -112,6 +112,18 @@ const W = {
       "<b>iPhone</b>: Share → Add to Home Screen, and the game opens full screen like an app.",
     back: "Back",
     rotate: "Turn your phone upright to play",
+    "settings.photo": "Photosensitive mode",
+    on: "On",
+    off: "Off",
+    "warn.sub": "Before you play",
+    "warn.title": "Photosensitivity warning",
+    "warn.text":
+      "A very small number of people may have a seizure when they see certain images, such as flashing lights or patterns. " +
+      "Nébula is full of explosions, flashes and fast bullets. If you or anyone in your family has epilepsy, talk to a doctor before playing. " +
+      "Stop at once and see a doctor if you feel dizzy, see blurred vision, twitch, or lose awareness while playing.",
+    "warn.mode": "Photosensitive mode removes every strobe, turns flashes into slow, faint glows and calms the camera. You can change it at any time in Settings.",
+    "warn.safe": "Play in photosensitive mode",
+    "warn.normal": "Play normally",
   },
   fr: {
     "load.init": "Initialisation",
@@ -222,10 +234,23 @@ const W = {
       "<b>iPhone</b> : Partager → Sur l'écran d'accueil, et le jeu s'ouvre en plein écran comme une appli.",
     back: "Retour",
     rotate: "Tournez votre téléphone en portrait pour jouer",
+    "settings.photo": "Mode photosensible",
+    on: "Activé",
+    off: "Désactivé",
+    "warn.sub": "Avant de jouer",
+    "warn.title": "Avertissement photosensibilité",
+    "warn.text":
+      "Chez un très petit nombre de personnes, certaines images, comme des lumières qui clignotent ou des motifs, peuvent provoquer une crise d'épilepsie. " +
+      "Nébula est rempli d'explosions, de flashs et de tirs rapides. Si vous ou un membre de votre famille êtes épileptique, consultez un médecin avant de jouer. " +
+      "Arrêtez immédiatement et consultez un médecin si vous ressentez un vertige, un trouble de la vue, des contractions ou une perte de conscience en jouant.",
+    "warn.mode": "Le mode photosensible supprime tous les clignotements, change les flashs en lueurs lentes et faibles et calme la caméra. Vous pouvez le changer à tout moment dans les Réglages.",
+    "warn.safe": "Jouer en mode photosensible",
+    "warn.normal": "Jouer normalement",
   },
 };
 
 export const LANGS = ["en", "fr"];
+export const WORDS = W;
 let lang = "en";
 
 export function setLang(l) {

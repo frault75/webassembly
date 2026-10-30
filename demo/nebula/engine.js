@@ -110,6 +110,7 @@ export class Engine {
   max(id) { return this.w.upgrade_max(id); }
   nextSector() { this.w.next_sector(); }
   hidePlayer(on) { this.w.hide_player(on ? 1 : 0); }
+  safe(on) { this.w.set_safe(on ? 1 : 0); }
   skipToBoss() { this.w.skip_to_boss(); }
   bossLife(frac) { this.w.boss_life(frac); }
 }

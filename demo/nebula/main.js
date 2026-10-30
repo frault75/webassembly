@@ -21,7 +21,7 @@ const params = new URLSearchParams(location.search);
 // ---------------------------------------------------------------- saving
 
 const SAVE_KEY = "nebula.v1";
-const DEFAULTS = { credits: 0, best: 0, ship: 0, unlocked: [true, false, false, false], musique: 70, effets: 85, sensibilite: 120, qualite: "auto", decor: "doux", langue: "en", jour: { date: "", best: 0 }, parties: 0, vuConsigne: false, record: { secteur: 0 }, fin: { vues: 0, temps: 0 } };
+const DEFAULTS = { credits: 0, best: 0, ship: 0, unlocked: [true, false, false, false], musique: 70, effets: 85, sensibilite: 120, qualite: "auto", decor: "doux", langue: "en", photo: "off", avert: false, jour: { date: "", best: 0 }, parties: 0, vuConsigne: false, record: { secteur: 0 }, fin: { vues: 0, temps: 0 } };
 // How bright the sky and the gas are: the softer, the easier the bullets are to read.
 const DECOR = { vif: 1, doux: 0.72, sombre: 0.45 };
 const save = (() => {
@@ -31,6 +31,13 @@ const save = (() => {
     return { ...DEFAULTS };
   }
 })();
+// Photosensitive mode: no strobing anywhere, flashes turned into slow, soft glows, a calmer camera.
+const safe = () => save.photo === "on";
+function applySafe() {
+  document.body.classList.toggle("photosensible", safe());
+  if (renderer) renderer.safe = safe();
+  engine?.safe(safe());
+}
 function setLanguage(l) {
   setLang(l);
   localize(getLang());
@@ -561,13 +568,23 @@ for (const b of $$("[data-reglage=decor] button")) {
     renderer.decor = DECOR[save.decor] ?? 0.72;
   });
 }
+for (const b of $$("[data-reglage=photo] button")) {
+  b.addEventListener("click", () => {
+    save.photo = b.dataset.v;
+    store();
+    for (const o of $$("[data-reglage=photo] button")) o.classList.toggle("actif", o === b);
+    applySafe();
+  });
+}
+// The language row exists twice: in the settings and on the first-launch warning.
 for (const b of $$("[data-reglage=langue] button")) {
   b.addEventListener("click", () => {
     save.langue = b.dataset.v;
     store();
     setLanguage(save.langue);
+    for (const o of $$("[data-reglage=langue] button")) o.classList.toggle("actif", o.dataset.v === save.langue);
     // What the code wrote on screen, rewritten in the new language.
-    openSettings(settingsBack);
+    if (shown("reglages")) openSettings(settingsBack);
     lastHud.sector = -1;
     titleTexts();
     if (run) {
@@ -669,7 +686,13 @@ document.addEventListener("click", (e) => {
   else if (a === "jour") startRun(true);
   else if (a === "hangar") openHangar();
   else if (a === "reglages") openSettings(mode === "jeu" ? "pause" : "titre");
-  else if (a === "fermer-reglages") {
+  else if (a === "avert-photo" || a === "avert-normal") {
+    save.avert = true;
+    if (a === "avert-photo") save.photo = "on";
+    store();
+    applySafe();
+    show("titre");
+  } else if (a === "fermer-reglages") {
     if (settingsBack === "pause") show("hud", "menu-pause");
     else show("titre");
   } else if (a === "reprendre") setPause(false);
@@ -1067,7 +1090,7 @@ function updateHud(h, dt) {
   const danger = h[HUD.danger] > 0 && h[HUD.state] === 0;
   $("#hud").classList.toggle("danger", danger);
   veilT = Math.max(0, veilT - dt);
-  $("#voile").style.opacity = Math.max(veilT * 1.6, danger ? 0.35 + 0.15 * Math.sin(performance.now() / 160) : 0);
+  $("#voile").style.opacity = safe() ? (danger ? 0.35 : 0) : Math.max(veilT * 1.6, danger ? 0.35 + 0.15 * Math.sin(performance.now() / 160) : 0);
 }
 
 // ---------------------------------------------------------------- quality
@@ -1126,6 +1149,7 @@ function showPerf(f) {
 }
 
 let last = 0;
+let softFlash = 0;
 let intensityT = 0;
 let intensity = 0;
 function loop(now) {
@@ -1153,8 +1177,13 @@ function loop(now) {
   const f = engine.frame();
   const t2 = performance.now();
   if (frozen) f.shake = 0;
-  // Players who ask their system for less motion get a gentler camera and softer flashes.
-  if (calm.matches) {
+  if (safe()) {
+    // No flash ever arrives at once: it swells and fades over a third of a second, and stays faint.
+    softFlash += (Math.min(f.flash, 0.3) - softFlash) * Math.min(1, dt * 3);
+    f.flash = softFlash * 0.35;
+    f.shake *= 0.3;
+  } else if (calm.matches) {
+    // Players who ask their system for less motion get a gentler camera and softer flashes.
     f.shake *= 0.3;
     f.flash *= 0.4;
   }
@@ -1226,10 +1255,12 @@ async function boot() {
       renderer = new Renderer($("#scene"), { atlas, names: engine.names });
       renderer.noGas = params.has("sansgaz");
       renderer.decor = DECOR[save.decor] ?? 0.72;
+      applySafe();
       resize();
     });
     renderer.noGas = params.has("sansgaz");
     renderer.decor = DECOR[save.decor] ?? 0.72;
+    applySafe();
     quality.scale = maxScale();
     resize();
     audio = await audioPromise;
@@ -1237,6 +1268,11 @@ async function boot() {
     paint($("#surcharge canvas"), "ic_overdrive");
     await progress(1, t("load.ready"));
     toTitle();
+    // The first launch opens on the photosensitivity warning, which offers the mode.
+    if (!save.avert) {
+      for (const o of $$("[data-reglage=langue] button")) o.classList.toggle("actif", o.dataset.v === getLang());
+      show("avertissement");
+    }
     requestAnimationFrame(loop);
     // Hooks for the end-to-end tests.
     if (params.has("test")) window.nebula = { engine, renderer, startRun, openChoice, openCleared, endRun, setPause, get mode() { return mode; } };

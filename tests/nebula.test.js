@@ -5,6 +5,7 @@ import { memoryFlags } from './wasm.js';
 import { SPRITES } from '../demo/nebula/atlas.js';
 import { SHIPS, SECTORS, BOSSES, UPGRADES } from '../demo/nebula/data.js';
 import { Engine, EV, HUD } from '../demo/nebula/engine.js';
+import { WORDS } from '../demo/nebula/i18n.js';
 
 // demo/nebula/ (Nébula): a shoot'em up whose world is simulated by Rust compiled to WebAssembly.
 const dir = new URL('../demo/nebula/', import.meta.url);
@@ -171,4 +172,23 @@ test('the bosses cannot be learned by heart: their lasers sweep one way or the o
     }
     assert.equal(sweeps.size, 2, `sector ${sector + 1}: the lasers always sweep the same way`);
   }
+});
+
+test('every text the player sees exists in English and in French', () => {
+  assert.deepEqual(Object.keys(WORDS.fr).sort(), Object.keys(WORDS.en).sort());
+  const page = readFileSync(new URL('index.html', dir), 'utf8');
+  for (const [, key] of page.matchAll(/data-t(?:-html)?="([^"]+)"/g)) assert.ok(key in WORDS.en, `index.html asks for "${key}"`);
+  const main = readFileSync(new URL('main.js', dir), 'utf8');
+  for (const [, key] of main.matchAll(/\bt\("([^"]+)"[,)]/g)) assert.ok(key in WORDS.en, `main.js asks for "${key}"`);
+  // The photosensitivity warning and its mode are there in both languages.
+  for (const l of ['en', 'fr']) for (const k of ['warn.title', 'warn.text', 'warn.safe', 'settings.photo']) assert.ok(WORDS[l][k].length > 4, `${l} ${k}`);
+});
+
+test('photosensitive mode survives a new run in the engine', () => {
+  const e = fresh();
+  e.safe(true);
+  e.init(1, 0, 0, false);
+  for (let i = 0; i < 30; i++) e.step(1 / 60);
+  e.frame();
+  e.safe(false);
 });

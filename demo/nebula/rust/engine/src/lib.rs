@@ -14,6 +14,9 @@ mod world;
 
 use world::Game;
 
+// Photosensitive mode: no strobing, softer hit flashes. Kept outside the Game so a new run keeps it.
+pub static SAFE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 static mut GAME: *mut Game = std::ptr::null_mut();
 
 fn game() -> &'static mut Game {
@@ -118,6 +121,11 @@ pub extern "C" fn skip_to_boss() {
 #[no_mangle]
 pub extern "C" fn hide_player(on: u32) {
     game().player.hidden = on != 0;
+}
+
+#[no_mangle]
+pub extern "C" fn set_safe(on: u32) {
+    SAFE.store(on != 0, std::sync::atomic::Ordering::Relaxed);
 }
 
 // For tests: the lasers on screen and which way each one sweeps.

@@ -169,9 +169,21 @@
   .panneau .actions { display: grid; gap: 10px; margin-top: 22px; }
 
   /* The screens with three cards hold them in the middle of the screen; a column too tall still scrolls. */
-  #choix.ouvert, #bilan.ouvert { display: flex; }
-  #choix .col, #bilan .col { margin: auto; padding: calc(var(--haut) + 24px) 0 calc(var(--bas) + 24px); }
+  #choix.ouvert, #bilan.ouvert, #avertissement.ouvert { display: flex; }
+  #choix .col, #bilan .col, #avertissement .col { margin: auto; padding: calc(var(--haut) + 24px) 0 calc(var(--bas) + 24px); }
   .cartes { display: grid; gap: 12px; }
+  #avertissement { z-index: 30; background: rgba(3, 5, 12, 0.82); }
+  #avertissement .langues { margin-bottom: 26px; }
+  #avertissement h2 { font-size: clamp(15px, 4.6vw, 24px); letter-spacing: 0.1em; overflow-wrap: anywhere; }
+  #avertissement .avert { margin: 0 0 14px; font-size: 14px; line-height: 1.6; color: var(--texte); }
+  #avertissement .avert.doux { color: var(--doux); }
+
+  /* Photosensitive mode: nothing blinks, nothing flashes. */
+  body.photosensible #fondu.blanc { opacity: 0.25; transition: opacity 1.2s ease-in-out; }
+  body.photosensible .annonce.alerte .rayures, body.photosensible #hud.danger .cases i, body.photosensible .record-neuf,
+  body.photosensible .carte .pips i.nouveau, body.photosensible #surcharge.prete { animation: none !important; }
+  body.photosensible .carte.choisie { animation-name: choisie-doux; }
+  @keyframes choisie-doux { to { opacity: 0; transform: scale(1.02); } }
   .carte {
     --c: #9fd8ff;
     position: relative; display: grid; grid-template-columns: 72px 1fr; gap: 14px; align-items: center; width: 100%; padding: 16px 16px 16px 14px; text-align: left;
@@ -330,6 +342,20 @@
 </section>
 <div id="consigne"><div class="doigt"></div><div class="petit" data-t="hint.touch">Slide anywhere to fly</div></div>
 
+<section id="avertissement" class="ecran panneau">
+  <div class="col entre">
+    <div class="choixs langues" data-reglage="langue"><button data-v="en">English</button><button data-v="fr">Français</button></div>
+    <div class="petit" data-t="warn.sub">Before you play</div>
+    <h2 data-t="warn.title">Photosensitivity warning</h2>
+    <p class="avert" data-t="warn.text"></p>
+    <p class="avert doux" data-t="warn.mode"></p>
+    <div class="actions">
+      <button class="bouton principal" data-action="avert-photo"><span data-t="warn.safe">Play in photosensitive mode</span><span class="fleche"></span></button>
+      <button class="bouton" data-action="avert-normal"><span data-t="warn.normal">Play normally</span><span class="fleche"></span></button>
+    </div>
+  </div>
+</section>
+
 <section id="choix" class="ecran panneau">
   <div class="col">
     <div class="petit val-choix-sur"></div>
@@ -424,6 +450,7 @@
     <div class="reglage"><label><span data-t="settings.effects">Sound effects</span> <span class="val-effets"></span></label><input type="range" min="0" max="100" step="5" data-reglage="effets"></div>
     <div class="reglage"><label><span data-t="settings.sensitivity">Sensitivity</span> <span class="val-sensibilite"></span></label><input type="range" min="60" max="200" step="10" data-reglage="sensibilite"></div>
     <div class="reglage"><label><span data-t="settings.decor">Background</span></label><div class="choixs" data-reglage="decor"><button data-v="vif" data-t="settings.decor.vif">Vivid</button><button data-v="doux" data-t="settings.decor.doux">Soft</button><button data-v="sombre" data-t="settings.decor.sombre">Dark</button></div></div>
+    <div class="reglage"><label><span data-t="settings.photo">Photosensitive mode</span></label><div class="choixs" data-reglage="photo"><button data-v="off" data-t="off">Off</button><button data-v="on" data-t="on">On</button></div></div>
     <div class="reglage"><label><span data-t="settings.quality">Quality</span></label><div class="choixs" data-reglage="qualite"><button data-v="auto" data-t="settings.quality.auto">Auto</button><button data-v="haute" data-t="settings.quality.haute">High</button><button data-v="eco" data-t="settings.quality.eco">Eco</button></div></div>
     <div class="aide" data-t-html="settings.help"></div>
     <div class="actions"><button class="bouton principal" data-action="fermer-reglages"><span data-t="back">Back</span><span class="fleche"></span></button></div>
