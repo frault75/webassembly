@@ -254,6 +254,7 @@ function card(id, onPick) {
 }
 
 function openChoice(level) {
+  if (mode !== "jeu") return;
   choosing = { level };
   setTimeScale(0.015);
   audio.slowmo(true);
@@ -564,6 +565,15 @@ for (const b of $$("[data-reglage=qualite] button")) {
 
 let hangarSel = 0;
 function openHangar() {
+  if (run) {
+    // Leaving a run for the hangar ends it for good: the sky goes back to the title's.
+    run = null;
+    choosing = null;
+    levelsWaiting.length = 0;
+    setTimeScale(1, true);
+    engine.init(seedNow(), save.ship, Math.floor(Math.random() * SECTORS.length), true);
+    engine.step(0);
+  }
   mode = "hangar";
   hangarSel = save.ship;
   const box = $(".vaisseaux");
@@ -855,6 +865,9 @@ let pickChain = 0;
 let pickT = 0;
 let impacts = 0;
 function onEvents(ev, now) {
+  // A run that is over (given up, lost, won) keeps no say over the screens: no level-up popping up
+  // over the hangar or the title.
+  if (mode !== "jeu" && mode !== "epilogue") return;
   impacts = 0;
   for (let i = 0; i < ev.length; i += 5) {
     const k = ev[i];
@@ -1099,7 +1112,8 @@ function loop(now) {
     if (Math.abs(timeScale - timeTarget) < 0.01) timeScale = timeTarget;
     engine.timeScale(timeScale);
   }
-  const frozen = paused || mode === "boot";
+  // Behind the end screens the run is over: its scene stays still.
+  const frozen = paused || mode === "boot" || mode === "fin";
   if (!frozen) {
     if (mode === "jeu" && playing()) sendInput();
     else if (mode === "jeu") engine.input(0, input.tx, input.ty, 0);
