@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
@@ -260,7 +260,7 @@
   <div class="boite">
     <div class="logo">NÉBULA</div>
     <div class="barre"><i></i></div>
-    <div class="petit etape">Initialisation</div>
+    <div class="petit etape" data-t="load.init">Starting</div>
     <div class="erreur" hidden></div>
   </div>
 </section>
@@ -268,14 +268,13 @@
 <section id="titre" class="ecran">
   <div class="haut">
     <h1>NÉBULA</h1>
-    <div class="sous petit">Shoot'em up · WebAssembly</div>
   </div>
   <div class="menu entre">
-    <div class="record petit"><span>Record</span><b class="val-record">0</b></div>
-    <button class="bouton principal" data-action="jouer"><span>Décoller</span><small class="val-vaisseau">Éclair</small></button>
-    <button class="bouton" data-action="jour" style="--c: var(--or)"><span>Défi du jour</span><small class="val-jour"></small></button>
-    <button class="bouton" data-action="hangar" style="--c: #b98bff"><span>Hangar</span><small class="val-cristaux"></small></button>
-    <button class="bouton" data-action="reglages" style="--c: rgba(255,255,255,0.5)"><span>Réglages</span><span class="fleche"></span></button>
+    <div class="record petit"><span data-t="title.record">Best</span><b class="val-record">0</b></div>
+    <button class="bouton principal" data-action="jouer"><span data-t="title.play">Launch</span><small class="val-vaisseau">Éclair</small></button>
+    <button class="bouton" data-action="jour" style="--c: var(--or)"><span data-t="title.daily">Daily challenge</span><small class="val-jour"></small></button>
+    <button class="bouton" data-action="hangar" style="--c: #b98bff"><span data-t="title.hangar">Hangar</span><small class="val-cristaux"></small></button>
+    <button class="bouton" data-action="reglages" style="--c: rgba(255,255,255,0.5)"><span data-t="title.settings">Settings</span><span class="fleche"></span></button>
   </div>
 </section>
 
@@ -297,7 +296,7 @@
   </div>
   <div class="bas">
     <div class="coque">
-      <div class="niveau">NIV <b class="val-niveau">1</b></div>
+      <div class="niveau"><span data-t="hud.level">LVL</span> <b class="val-niveau">1</b></div>
       <div class="cases bouclier"></div>
       <div class="cases vie"></div>
     </div>
@@ -313,14 +312,14 @@
 <div id="fondu"></div>
 <section id="epilogue" class="ecran">
   <div class="lignes"></div>
-  <div class="passer">Toucher pour passer</div>
+  <div class="passer" data-t="skip">Tap to skip</div>
 </section>
-<div id="consigne"><div class="doigt"></div><div class="petit">Glissez n'importe où pour piloter</div></div>
+<div id="consigne"><div class="doigt"></div><div class="petit" data-t="hint.touch">Slide anywhere to fly</div></div>
 
 <section id="choix" class="ecran panneau">
   <div class="col">
-    <div class="petit">Niveau <span class="val-niveau-choix">2</span> · Choisissez un module</div>
-    <h2>Amélioration</h2>
+    <div class="petit val-choix-sur"></div>
+    <h2 data-t="choice.title">Upgrade</h2>
     <div class="cartes"></div>
   </div>
 </section>
@@ -328,13 +327,13 @@
 <section id="menu-pause" class="ecran panneau">
   <div class="col entre">
     <div class="petit val-pause-secteur">Secteur 1</div>
-    <h2>Pause</h2>
-    <div class="modules petit" style="margin-bottom: 8px">Modules</div>
+    <h2 data-t="pause.title">Pause</h2>
+    <div class="modules petit" style="margin-bottom: 8px" data-t="pause.modules">Modules</div>
     <div class="liste-modules" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"></div>
     <div class="actions">
-      <button class="bouton principal" data-action="reprendre"><span>Reprendre</span><span class="fleche"></span></button>
-      <button class="bouton" data-action="reglages" style="--c: rgba(255,255,255,0.5)"><span>Réglages</span><span class="fleche"></span></button>
-      <button class="bouton" data-action="abandonner" style="--c: var(--alerte)"><span>Abandonner</span><span class="fleche"></span></button>
+      <button class="bouton principal" data-action="reprendre"><span data-t="pause.resume">Resume</span><span class="fleche"></span></button>
+      <button class="bouton" data-action="reglages" style="--c: rgba(255,255,255,0.5)"><span data-t="title.settings">Settings</span><span class="fleche"></span></button>
+      <button class="bouton" data-action="abandonner" style="--c: var(--alerte)"><span data-t="pause.quit">Give up</span><span class="fleche"></span></button>
     </div>
   </div>
 </section>
@@ -342,9 +341,9 @@
 <section id="bilan" class="ecran panneau">
   <div class="col entre">
     <div class="petit val-bilan-secteur">Secteur 1 · La Ceinture</div>
-    <h2>Secteur nettoyé</h2>
+    <h2 data-t="cleared.title">Sector cleared</h2>
     <div class="chiffres val-bilan-chiffres"></div>
-    <div class="petit" style="margin-top: 18px">Récompense · choisissez</div>
+    <div class="petit" style="margin-top: 18px" data-t="cleared.reward">Reward · pick one</div>
     <div class="cartes val-bilan-cartes" style="margin-top: 10px"></div>
   </div>
 </section>
@@ -353,16 +352,16 @@
   <div class="col entre">
     <div class="petit val-fin-titre">Vaisseau détruit</div>
     <h2 class="val-fin-lieu">La Ceinture</h2>
-    <div class="petit">Score</div>
+    <div class="petit" data-t="end.score">Score</div>
     <div class="gros val-fin-score">0</div>
-    <div class="record-neuf" hidden>Nouveau record</div>
+    <div class="record-neuf" hidden data-t="end.newRecord">New record</div>
     <div class="chiffres val-fin-chiffres" style="margin-top: 14px"></div>
     <div class="gain"><canvas width="44" height="44"></canvas><span class="val-fin-gain"></span></div>
     <div class="actions">
-      <button class="bouton principal" data-action="rejouer"><span>Rejouer</span><span class="fleche"></span></button>
-      <button class="bouton" data-action="partager" style="--c: var(--or)"><span>Partager</span><small class="val-partage"></small></button>
-      <button class="bouton" data-action="hangar" style="--c: #b98bff"><span>Hangar</span><span class="fleche"></span></button>
-      <button class="bouton" data-action="accueil" style="--c: rgba(255,255,255,0.5)"><span>Accueil</span><span class="fleche"></span></button>
+      <button class="bouton principal" data-action="rejouer"><span data-t="end.replay">Play again</span><span class="fleche"></span></button>
+      <button class="bouton" data-action="partager" style="--c: var(--or)"><span data-t="end.share">Share</span><small class="val-partage"></small></button>
+      <button class="bouton" data-action="hangar" style="--c: #b98bff"><span data-t="end.hangar">Hangar</span><span class="fleche"></span></button>
+      <button class="bouton" data-action="accueil" style="--c: rgba(255,255,255,0.5)"><span data-t="end.home">Home</span><span class="fleche"></span></button>
     </div>
   </div>
 </section>
@@ -370,24 +369,21 @@
 <section id="victoire" class="ecran panneau">
   <div class="col entre">
     <div class="petit val-vic-sur">Les dix secteurs</div>
-    <h2>Victoire</h2>
-    <div class="petit">Score</div>
+    <h2 data-t="victory.title">Victory</h2>
+    <div class="petit" data-t="end.score">Score</div>
     <div class="gros val-vic-score">0</div>
-    <div class="record-neuf val-vic-record" hidden>Nouveau record</div>
+    <div class="record-neuf val-vic-record" hidden data-t="end.newRecord">New record</div>
     <div class="chiffres val-vic-chiffres" style="margin-top: 14px"></div>
     <div class="gain"><canvas width="44" height="44"></canvas><span class="val-vic-gain"></span></div>
     <div class="generique">
       <b>NÉBULA</b>
-      Un shoot'em up en WebAssembly.<br>
-      Le combat, le gaz de la nébuleuse et la musique tournent en Rust compilé en WebAssembly ;<br>
-      les vaisseaux, les boss et chaque note sont créés en direct, sans une seule image ni un seul fichier son.<br>
-      Merci d'avoir joué.
+      <span data-t="victory.thanks">Thank you for playing.</span>
     </div>
     <div class="actions">
-      <button class="bouton principal" data-action="accueil"><span>Retour à l'accueil</span><span class="fleche"></span></button>
-      <button class="bouton" data-action="partager" style="--c: var(--or)"><span>Partager</span><small class="val-partage"></small></button>
-      <button class="bouton" data-action="rejouer"><span>Rejouer</span><span class="fleche"></span></button>
-      <button class="bouton" data-action="hangar" style="--c: #b98bff"><span>Hangar</span><span class="fleche"></span></button>
+      <button class="bouton principal" data-action="accueil"><span data-t="victory.home">Back to home</span><span class="fleche"></span></button>
+      <button class="bouton" data-action="partager" style="--c: var(--or)"><span data-t="end.share">Share</span><small class="val-partage"></small></button>
+      <button class="bouton" data-action="rejouer"><span data-t="end.replay">Play again</span><span class="fleche"></span></button>
+      <button class="bouton" data-action="hangar" style="--c: #b98bff"><span data-t="end.hangar">Hangar</span><span class="fleche"></span></button>
     </div>
   </div>
 </section>
@@ -395,32 +391,28 @@
 <section id="hangar" class="ecran panneau">
   <button class="retour-haut" data-action="accueil" aria-label="Retour"></button>
   <div class="col">
-    <div class="petit">Choisissez votre vaisseau</div>
-    <h2>Hangar</h2>
-    <div class="solde"><span class="petit">Cristaux</span><span><canvas width="40" height="40"></canvas><span class="val-solde">0</span></span></div>
+    <div class="petit" data-t="hangar.sub">Choose your ship</div>
+    <h2 data-t="title.hangar">Hangar</h2>
+    <div class="solde"><span class="petit" data-t="hangar.balance">Crystals</span><span><canvas width="40" height="40"></canvas><span class="val-solde">0</span></span></div>
     <div class="vaisseaux"></div>
     <div class="fiche"></div>
-    <div class="actions"><button class="bouton principal val-hangar-action" data-action="hangar-ok"><span>Piloter</span><span class="fleche"></span></button></div>
+    <div class="actions"><button class="bouton principal val-hangar-action" data-action="hangar-ok"><span data-t="hangar.fly">Fly</span><span class="fleche"></span></button></div>
   </div>
 </section>
 
 <section id="reglages" class="ecran panneau">
   <button class="retour-haut" data-action="fermer-reglages" aria-label="Retour"></button>
   <div class="col">
-    <div class="petit">Options</div>
-    <h2>Réglages</h2>
-    <div class="reglage"><label>Musique <span class="val-musique"></span></label><input type="range" min="0" max="100" step="5" data-reglage="musique"></div>
-    <div class="reglage"><label>Effets <span class="val-effets"></span></label><input type="range" min="0" max="100" step="5" data-reglage="effets"></div>
-    <div class="reglage"><label>Sensibilité <span class="val-sensibilite"></span></label><input type="range" min="60" max="200" step="10" data-reglage="sensibilite"></div>
-    <div class="reglage"><label>Décor</label><div class="choixs" data-reglage="decor"><button data-v="vif">Vif</button><button data-v="doux">Doux</button><button data-v="sombre">Sombre</button></div></div>
-    <div class="reglage"><label>Qualité</label><div class="choixs" data-reglage="qualite"><button data-v="auto">Auto</button><button data-v="haute">Haute</button><button data-v="eco">Éco</button></div></div>
-    <div class="aide">
-      <b>Tactile</b>&#8239;: glissez n'importe où, le vaisseau suit le mouvement de votre doigt. Il tire tout seul. Deux doigts&#8239;: bombe.<br>
-      <b>Souris</b>&#8239;: le vaisseau suit le pointeur, <b>clic droit</b> bombe, <b>clic gauche</b> surcharge.<br>
-      <b>Clavier</b>&#8239;: flèches ou ZQSD, <b>Espace</b> bombe, <b>Maj</b> surcharge, <b>Échap</b> pause.<br>
-      <b>Manette</b>&#8239;: stick gauche, <b>A</b> bombe, <b>B</b> surcharge.
-    </div>
-    <div class="actions"><button class="bouton principal" data-action="fermer-reglages"><span>Retour</span><span class="fleche"></span></button></div>
+    <div class="petit" data-t="settings.sub">Options</div>
+    <h2 data-t="settings.title">Settings</h2>
+    <div class="reglage"><label><span data-t="settings.language">Language</span></label><div class="choixs" data-reglage="langue"><button data-v="en">English</button><button data-v="fr">Français</button></div></div>
+    <div class="reglage"><label><span data-t="settings.music">Music</span> <span class="val-musique"></span></label><input type="range" min="0" max="100" step="5" data-reglage="musique"></div>
+    <div class="reglage"><label><span data-t="settings.effects">Sound effects</span> <span class="val-effets"></span></label><input type="range" min="0" max="100" step="5" data-reglage="effets"></div>
+    <div class="reglage"><label><span data-t="settings.sensitivity">Sensitivity</span> <span class="val-sensibilite"></span></label><input type="range" min="60" max="200" step="10" data-reglage="sensibilite"></div>
+    <div class="reglage"><label><span data-t="settings.decor">Background</span></label><div class="choixs" data-reglage="decor"><button data-v="vif" data-t="settings.decor.vif">Vivid</button><button data-v="doux" data-t="settings.decor.doux">Soft</button><button data-v="sombre" data-t="settings.decor.sombre">Dark</button></div></div>
+    <div class="reglage"><label><span data-t="settings.quality">Quality</span></label><div class="choixs" data-reglage="qualite"><button data-v="auto" data-t="settings.quality.auto">Auto</button><button data-v="haute" data-t="settings.quality.haute">High</button><button data-v="eco" data-t="settings.quality.eco">Eco</button></div></div>
+    <div class="aide" data-t-html="settings.help"></div>
+    <div class="actions"><button class="bouton principal" data-action="fermer-reglages"><span data-t="back">Back</span><span class="fleche"></span></button></div>
   </div>
 </section>
 

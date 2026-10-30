@@ -75,24 +75,30 @@ impl Game {
             }
         }
 
-        // Pickups.
+        // Pickups: each inside a thin ring that breathes. No enemy bullet ever wears one, so what is
+        // to be picked up never looks like what is to be dodged, whatever the colours.
         for p in &self.pickups {
             let bob = (t * 4.0 + p.x).sin() * 1.5;
+            let breathe = 1.0 + 0.16 * (t * 5.0 + p.x * 0.7).sin();
             match p.kind {
                 0 => {
-                    put(&mut add, p.x, p.y + bob, 0.0, 14.0, 14.0, S::Lueur, 0.0, 0.0, hex(0x5ff0ff), 0.5);
-                    put(&mut add, p.x, p.y + bob, 0.0, 8.0, 8.0, S::OrbeXp, 0.0, 1.0, WHITE, 1.0);
+                    put(&mut add, p.x, p.y + bob, 0.0, 15.0 * breathe, 15.0 * breathe, S::Onde, 0.0, 0.0, hex(0x9effd0), 0.75);
+                    put(&mut add, p.x, p.y + bob, 0.0, 9.0, 9.0, S::Lueur, 0.0, 0.0, hex(0x6effb8), 0.25);
+                    put(&mut add, p.x, p.y + bob, 0.0, 7.0, 7.0, S::OrbeXp, 0.0, 1.0, WHITE, 1.0);
                 }
                 1 => {
-                    put(&mut add, p.x, p.y, 0.0, 22.0, 22.0, S::Lueur, 0.0, 0.0, hex(0x7fe8ff), 0.45);
+                    put(&mut add, p.x, p.y + bob, 0.0, 21.0 * breathe, 21.0 * breathe, S::Onde, 0.0, 0.0, hex(0xb0f2ff), 0.7);
+                    put(&mut add, p.x, p.y, 0.0, 14.0, 14.0, S::Lueur, 0.0, 0.0, hex(0x7fe8ff), 0.22);
                     put(&mut lit, p.x, p.y + bob, t * 2.0 + p.x, 10.0, 12.0, S::Cristal, 0.0, 1.5, WHITE, 1.0);
                 }
                 2 => {
-                    put(&mut add, p.x, p.y, 0.0, 30.0, 30.0, S::Lueur, 0.0, 0.0, hex(0x5fff8f), 0.5);
+                    put(&mut add, p.x, p.y + bob, 0.0, 30.0 * breathe, 30.0 * breathe, S::Onde, 0.0, 0.0, hex(0x7fff9f), 0.8);
+                    put(&mut add, p.x, p.y, 0.0, 26.0, 26.0, S::Lueur, 0.0, 0.0, hex(0x5fff8f), 0.35);
                     put(&mut lit, p.x, p.y + bob, 0.0, 16.0, 16.0, S::Reparation, 0.0, 1.5, WHITE, 1.0);
                 }
                 _ => {
-                    put(&mut add, p.x, p.y, 0.0, 30.0, 30.0, S::Lueur, 0.0, 0.0, hex(0xffa040), 0.5);
+                    put(&mut add, p.x, p.y + bob, 0.0, 30.0 * breathe, 30.0 * breathe, S::Onde, 0.0, 0.0, hex(0xffc070), 0.8);
+                    put(&mut add, p.x, p.y, 0.0, 26.0, 26.0, S::Lueur, 0.0, 0.0, hex(0xffa040), 0.35);
                     put(&mut lit, p.x, p.y + bob, 0.0, 16.0, 16.0, S::BombeBonus, 0.0, 1.5, WHITE, 1.0);
                 }
             }

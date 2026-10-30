@@ -5,19 +5,22 @@
 import { loadEngine, EV, HUD } from "./engine.js";
 import { Renderer } from "./render.js";
 import { buildAtlas, frameToCanvas } from "./atlas.js";
-import { SHIPS, SECTORS, BOSSES, UPGRADES, RARITY, UP } from "./data.js";
+import { SHIPS, SECTORS, BOSSES, UPGRADES, RARITY, UP, localize } from "./data.js";
+import { t, setLang, getLang, locale, translatePage } from "./i18n.js";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const fmt = (n) => Math.floor(n).toLocaleString("fr-FR");
+const fmt = (n) => Math.floor(n).toLocaleString(locale());
+// 1.2 in English, 1,2 in French.
+const dec = (n, d = 1) => (getLang() === "fr" ? n.toFixed(d).replace(".", ",") : n.toFixed(d));
 const ROMAN = ["I", "II", "III", "IV", "V"];
 const params = new URLSearchParams(location.search);
 
 // ---------------------------------------------------------------- saving
 
 const SAVE_KEY = "nebula.v1";
-const DEFAULTS = { credits: 0, best: 0, ship: 0, unlocked: [true, false, false, false], musique: 70, effets: 85, sensibilite: 120, qualite: "auto", decor: "doux", jour: { date: "", best: 0 }, parties: 0, vuConsigne: false, record: { secteur: 0 }, fin: { vues: 0, temps: 0 } };
+const DEFAULTS = { credits: 0, best: 0, ship: 0, unlocked: [true, false, false, false], musique: 70, effets: 85, sensibilite: 120, qualite: "auto", decor: "doux", langue: "en", jour: { date: "", best: 0 }, parties: 0, vuConsigne: false, record: { secteur: 0 }, fin: { vues: 0, temps: 0 } };
 // How bright the sky and the gas are: the softer, the easier the bullets are to read.
 const DECOR = { vif: 1, doux: 0.72, sombre: 0.45 };
 const save = (() => {
@@ -27,6 +30,12 @@ const save = (() => {
     return { ...DEFAULTS };
   }
 })();
+function setLanguage(l) {
+  setLang(l);
+  localize(getLang());
+  translatePage();
+}
+setLanguage(save.langue);
 function store() {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(save));
@@ -114,7 +123,7 @@ function pop(text, x, y) {
 }
 
 function sectorLabel(sector, loop) {
-  return `Secteur ${sector + 1}${loop ? ` · Boucle ${loop + 1}` : ""}`;
+  return `${t("sector", sector + 1)}${loop ? ` · ${t("loop", loop + 1)}` : ""}`;
 }
 
 // ---------------------------------------------------------------- title
@@ -141,16 +150,19 @@ function toTitle() {
   const sector = params.has("secteur") ? Number(params.get("secteur")) % SECTORS.length : Math.floor(Math.random() * SECTORS.length);
   engine.init(seedNow(), save.ship, sector, true);
   engine.step(0);
-  // A star once the end has been seen.
-  $(".val-record").textContent = `${save.fin?.vues ? "★ " : ""}${fmt(save.best)}`;
-  $(".val-vaisseau").textContent = SHIPS[save.ship].name;
-  $(".val-cristaux").textContent = `${fmt(save.credits)} cristaux`;
-  $(".val-jour").textContent = save.jour.date === today() && save.jour.best ? `Record ${fmt(save.jour.best)}` : new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+  titleTexts();
   document.documentElement.style.setProperty("--accent", SHIPS[save.ship].color);
   show("titre");
   audio.music("titre", { seed: 7 });
   audio.danger(false);
   audio.slowmo(false);
+}
+function titleTexts() {
+  // A star once the end has been seen.
+  $(".val-record").textContent = `${save.fin?.vues ? "★ " : ""}${fmt(save.best)}`;
+  $(".val-vaisseau").textContent = SHIPS[save.ship].name;
+  $(".val-cristaux").textContent = t("crystals", fmt(save.credits));
+  $(".val-jour").textContent = save.jour.date === today() && save.jour.best ? t("title.dailyBest", fmt(save.jour.best)) : new Date().toLocaleDateString(locale(), { day: "numeric", month: "short" });
 }
 
 // ---------------------------------------------------------------- a run
@@ -179,11 +191,11 @@ function startRun(daily = false) {
   show("hud");
   renderer.jump();
   $("#hud .boss").classList.remove("vu");
-  announce(daily ? `Défi du jour · ${sectorLabel(first, 0)}` : sectorLabel(first, 0), SECTORS[first].name, SECTORS[first].place);
+  announce(daily ? `${t("daily.prefix")} · ${sectorLabel(first, 0)}` : sectorLabel(first, 0), SECTORS[first].name, SECTORS[first].place);
   audio.music("secteur", { sector: first, seed: seed & 0xffff });
   audio.sfx("secteur");
   if (!save.vuConsigne) {
-    $("#consigne .petit").textContent = matchMedia("(pointer: coarse)").matches ? "Glissez n'importe où pour piloter" : "Le vaisseau suit la souris · clic droit\u202f: bombe";
+    $("#consigne .petit").textContent = matchMedia("(pointer: coarse)").matches ? t("hint.touch") : t("hint.mouse");
     $("#consigne").classList.add("vu");
   }
   if (params.has("boss")) engine.skipToBoss();
@@ -245,7 +257,7 @@ function card(id, onPick) {
   paint(c, u.icon);
   b.innerHTML = `<div class="icone"></div><div><div class="rarete"></div><div class="nom"></div><div class="desc"></div><div class="pips"></div></div>`;
   $(".icone", b).append(c);
-  $(".rarete", b).textContent = lv > 0 && max < 50 ? `${RARITY[u.rarity]} · niveau ${lv + 1}` : RARITY[u.rarity];
+  $(".rarete", b).textContent = lv > 0 && max < 50 ? t("card.level", RARITY[u.rarity], lv + 1) : RARITY[u.rarity];
   $(".nom", b).textContent = u.name;
   $(".desc", b).textContent = u.text(lv + 1);
   if (max < 50) $(".pips", b).innerHTML = Array.from({ length: max }, (_, i) => `<i class="${i < lv ? "pris" : i === lv ? "nouveau" : ""}"></i>`).join("");
@@ -259,7 +271,7 @@ function openChoice(level) {
   setTimeScale(0.015);
   audio.slowmo(true);
   audio.sfx("niveau");
-  $(".val-niveau-choix").textContent = level;
+  $(".val-choix-sur").textContent = t("choice.sub", level);
   const box = $("#choix .cartes");
   box.innerHTML = "";
   const ids = offer(3, level % 5 === 0 ? 1 : 0);
@@ -292,10 +304,10 @@ function openCleared() {
   const s = h[HUD.sector];
   $(".val-bilan-secteur").textContent = `${sectorLabel(s, h[HUD.loop])} · ${SECTORS[s].name}`;
   $(".val-bilan-chiffres").innerHTML = rows([
-    ["Score", fmt(h[HUD.score])],
-    ["Destructions", fmt(h[HUD.kills])],
-    ["Frôlements", fmt(h[HUD.grazes])],
-    ["Cristaux", fmt(h[HUD.credits])],
+    [t("row.score"), fmt(h[HUD.score])],
+    [t("row.kills"), fmt(h[HUD.kills])],
+    [t("row.grazes"), fmt(h[HUD.grazes])],
+    [t("row.crystals"), fmt(h[HUD.credits])],
   ]);
   const box = $(".val-bilan-cartes");
   box.innerHTML = "";
@@ -313,7 +325,7 @@ function openCleared() {
   if (!box.children.length) {
     const b = document.createElement("button");
     b.className = "bouton principal";
-    b.innerHTML = "<span>Continuer</span><span class='fleche'></span>";
+    b.innerHTML = `<span>${t("continue")}</span><span class='fleche'></span>`;
     b.onclick = nextSector;
     box.append(b);
   }
@@ -338,12 +350,8 @@ function nextSector() {
 // ---------------------------------------------------------------- the ending
 
 // The ship escapes through hyperspace, a white flash, a few lines, the title, then the victory.
-const EPILOGUE = [
-  [3.6, "L'Architecte est tombé."],
-  [6.4, "Le Néant se referme derrière vous."],
-  [9.2, "Au-delà de la dernière nébuleuse, il n'y a plus de guerre."],
-  [12.0, "Seulement la lumière."],
-];
+// When each line of the epilogue appears, in seconds.
+const EPILOGUE = [3.6, 6.4, 9.2, 12.0];
 function playEnding() {
   mode = "epilogue";
   clearedAt = -1;
@@ -373,15 +381,15 @@ function epilogueStep(dt) {
     setTimeout(() => $("#fondu").classList.remove("blanc"), 450);
   }
   const box = $("#epilogue .lignes");
-  while (e.next < EPILOGUE.length && e.t >= EPILOGUE[e.next][0]) {
+  while (e.next < EPILOGUE.length && e.t >= EPILOGUE[e.next]) {
     const p = document.createElement("p");
-    p.textContent = EPILOGUE[e.next][1];
+    p.textContent = t("epilogue")[e.next];
     box.append(p);
     e.next++;
   }
   if (e.next === EPILOGUE.length && e.t >= 15) {
     e.next++;
-    box.insertAdjacentHTML("beforeend", `<div class="titre-fin">NÉBULA</div><div class="sous-fin" style="animation-delay: 1.2s">Fin</div>`);
+    box.insertAdjacentHTML("beforeend", `<div class="titre-fin">NÉBULA</div><div class="sous-fin" style="animation-delay: 1.2s">${t("theEnd")}</div>`);
   }
   if (e.t >= 20.5) finishGame();
 }
@@ -395,37 +403,37 @@ function finishGame() {
   epilogue = null;
   run.cleared++;
   const score = Math.floor(h[HUD.score]);
-  const t = Math.floor(h[HUD.time]);
+  const time = Math.floor(h[HUD.time]);
   // Everything a run brings, plus the reward for seeing the end.
   const bonus = 1000;
   const gain = Math.floor(h[HUD.credits] + h[HUD.score] / 5000 + 25 * run.cleared) + bonus;
   const record = score > save.best;
-  const fastest = !save.fin.temps || t < save.fin.temps;
+  const fastest = !save.fin.temps || time < save.fin.temps;
   save.best = Math.max(save.best, score);
   save.credits += gain;
   save.parties++;
   save.fin.vues++;
-  if (fastest) save.fin.temps = t;
+  if (fastest) save.fin.temps = time;
   save.record.secteur = Math.max(save.record.secteur, SECTORS.length);
   if (run.daily) {
     if (save.jour.date !== today()) save.jour = { date: today(), best: 0 };
     save.jour.best = Math.max(save.jour.best, score);
   }
   store();
-  const duree = (s) => `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}`;
-  $(".val-vic-sur").textContent = `${run.daily ? "Défi du jour · " : ""}Les dix secteurs · ${SHIPS[run.ship].name}`;
+  const duree = (s) => t("duration", Math.floor(s / 60), String(s % 60).padStart(2, "0"));
+  $(".val-vic-sur").textContent = t("victory.sub", run.daily, SHIPS[run.ship].name);
   $(".val-vic-score").textContent = fmt(score);
   $(".val-vic-record").hidden = !record;
   $(".val-vic-chiffres").innerHTML = rows([
-    ["Secteurs", `${SECTORS.length} / ${SECTORS.length}`],
-    ["Durée", duree(t) + (fastest && save.fin.vues > 1 ? " · record" : "")],
-    ["Niveau", h[HUD.level]],
-    ["Destructions", fmt(h[HUD.kills])],
-    ["Frôlements", fmt(h[HUD.grazes])],
-    ["Fins vues", save.fin.vues],
+    [t("row.sectors"), `${SECTORS.length} / ${SECTORS.length}`],
+    [t("row.time"), duree(time) + (fastest && save.fin.vues > 1 ? ` · ${t("record")}` : "")],
+    [t("row.level"), h[HUD.level]],
+    [t("row.kills"), fmt(h[HUD.kills])],
+    [t("row.grazes"), fmt(h[HUD.grazes])],
+    [t("row.endings"), save.fin.vues],
   ]);
-  $(".val-vic-gain").textContent = `+${fmt(gain)} cristaux (dont ${fmt(bonus)} pour la fin) · ${fmt(save.credits)} au total`;
-  shareText = `J'ai terminé Nébula : les dix secteurs en ${duree(t)}, ${fmt(score)} points, avec ${/^[AEIOUÉ]/.test(SHIPS[run.ship].name) ? "l'" : "le "}${SHIPS[run.ship].name}.`;
+  $(".val-vic-gain").textContent = t("victory.gain", fmt(gain), fmt(bonus), fmt(save.credits));
+  shareText = t("share.end", duree(time), fmt(score), SHIPS[run.ship].name);
   $(".val-partage").textContent = "";
   paint($("#victoire .gain canvas"), "cristal");
   $("#fondu").classList.remove("blanc");
@@ -457,21 +465,21 @@ function endRun(abandon = false) {
   }
   store();
   const s = h[HUD.sector];
-  const t = Math.floor(h[HUD.time]);
-  $(".val-fin-titre").textContent = abandon ? "Mission abandonnée" : run.daily ? "Défi du jour · vaisseau détruit" : "Vaisseau détruit";
+  const time = Math.floor(h[HUD.time]);
+  $(".val-fin-titre").textContent = t(abandon ? "end.abandoned" : run.daily ? "end.dailyDestroyed" : "end.destroyed");
   $(".val-fin-lieu").textContent = SECTORS[s].name;
   $(".val-fin-score").textContent = fmt(score);
   $(".record-neuf").hidden = !record || score === 0;
   $(".val-fin-chiffres").innerHTML = rows([
-    ["Atteint", sectorLabel(s, h[HUD.loop])],
-    ["Durée", `${Math.floor(t / 60)} min ${String(t % 60).padStart(2, "0")}`],
-    ["Niveau", h[HUD.level]],
-    ["Destructions", fmt(h[HUD.kills])],
-    ["Frôlements", fmt(h[HUD.grazes])],
+    [t("row.reached"), sectorLabel(s, h[HUD.loop])],
+    [t("row.time"), t("duration", Math.floor(time / 60), String(time % 60).padStart(2, "0"))],
+    [t("row.level"), h[HUD.level]],
+    [t("row.kills"), fmt(h[HUD.kills])],
+    [t("row.grazes"), fmt(h[HUD.grazes])],
   ]);
-  $(".val-fin-gain").textContent = `+${fmt(gain)} cristaux · ${fmt(save.credits)} au total`;
-  const date = new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
-  shareText = `${run.daily ? `Nébula · Défi du ${date}` : "Nébula"}\u202f: ${fmt(score)} points, ${sectorLabel(s, h[HUD.loop]).toLowerCase()} (${SECTORS[s].name}) avec ${/^[AEIOUÉ]/.test(SHIPS[run.ship].name) ? "l'" : "le "}${SHIPS[run.ship].name}.`;
+  $(".val-fin-gain").textContent = t("end.gain", fmt(gain), fmt(save.credits));
+  const date = new Date().toLocaleDateString(locale(), { day: "numeric", month: "long" });
+  shareText = t("share.run", run.daily, date, fmt(score), sectorLabel(s, h[HUD.loop]), SECTORS[s].name, SHIPS[run.ship].name);
   $(".val-partage").textContent = "";
   paint($("#fin .gain canvas"), "cristal");
   show("fin");
@@ -488,7 +496,7 @@ async function share() {
     if (navigator.share) await navigator.share({ title: "Nébula", text: shareText, url });
     else {
       await navigator.clipboard.writeText(`${shareText}\n${url}`);
-      $(".val-partage").textContent = "Copié";
+      $(".val-partage").textContent = t("end.copied");
     }
   } catch {}
 }
@@ -529,7 +537,7 @@ function openSettings(back) {
     const k = r.dataset.reglage;
     if (r.tagName === "INPUT") {
       r.value = save[k];
-      $(`.val-${k}`).textContent = k === "sensibilite" ? `${(save[k] / 100).toFixed(1).replace(".", ",")}×` : `${save[k]}\u202f%`;
+      $(`.val-${k}`).textContent = k === "sensibilite" ? `${dec(save[k] / 100)}×` : `${save[k]}\u202f%`;
     } else for (const b of $$("button", r)) b.classList.toggle("actif", b.dataset.v === save[k]);
   }
   show(...(back === "pause" ? ["hud", "reglages"] : ["reglages"]));
@@ -538,7 +546,7 @@ for (const r of $$("input[data-reglage]")) {
   r.addEventListener("input", () => {
     const k = r.dataset.reglage;
     save[k] = Number(r.value);
-    $(`.val-${k}`).textContent = k === "sensibilite" ? `${(save[k] / 100).toFixed(1).replace(".", ",")}×` : `${save[k]}\u202f%`;
+    $(`.val-${k}`).textContent = k === "sensibilite" ? `${dec(save[k] / 100)}×` : `${save[k]}\u202f%`;
     audio.setVolumes({ music: save.musique / 100, sfx: save.effets / 100 });
     if (k === "effets") audio.sfx("survol");
     store();
@@ -550,6 +558,22 @@ for (const b of $$("[data-reglage=decor] button")) {
     store();
     for (const o of $$("[data-reglage=decor] button")) o.classList.toggle("actif", o === b);
     renderer.decor = DECOR[save.decor] ?? 0.72;
+  });
+}
+for (const b of $$("[data-reglage=langue] button")) {
+  b.addEventListener("click", () => {
+    save.langue = b.dataset.v;
+    store();
+    setLanguage(save.langue);
+    // What the code wrote on screen, rewritten in the new language.
+    openSettings(settingsBack);
+    lastHud.sector = -1;
+    titleTexts();
+    if (run) {
+      const h = engine.hud();
+      $(".val-pause-secteur").textContent = `${sectorLabel(h[HUD.sector], h[HUD.loop])} · ${SECTORS[h[HUD.sector]].name}`;
+      $(".val-boss").textContent = BOSSES[h[HUD.bossId]] ?? "";
+    }
   });
 }
 for (const b of $$("[data-reglage=qualite] button")) {
@@ -620,16 +644,16 @@ function renderHangar() {
   $(".nom", f).textContent = s.name;
   $("p", f).textContent = s.text;
   $(".stats", f).innerHTML = Object.entries(s.stats)
-    .map(([k, v]) => `<div>${k}<span class="seg">${Array.from({ length: 7 }, (_, i) => `<i class="${i < v ? "plein" : ""}"></i>`).join("")}</span></div>`)
+    .map(([k, v]) => `<div>${t("stat." + k)}<span class="seg">${Array.from({ length: 7 }, (_, i) => `<i class="${i < v ? "plein" : ""}"></i>`).join("")}</span></div>`)
     .join("");
   const a = $(".val-hangar-action");
   a.style.setProperty("--c", s.color);
   if (save.unlocked[hangarSel]) {
     a.disabled = false;
-    a.innerHTML = `<span>${hangarSel === save.ship ? "Piloter" : `Choisir ${s.name}`}</span><span class="fleche"></span>`;
+    a.innerHTML = `<span>${hangarSel === save.ship ? t("hangar.fly") : t("hangar.choose", s.name)}</span><span class="fleche"></span>`;
   } else {
     a.disabled = save.credits < s.price;
-    a.innerHTML = `<span>Débloquer</span><small>${fmt(s.price)} cristaux</small>`;
+    a.innerHTML = `<span>${t("hangar.unlock")}</span><small>${t("crystals", fmt(s.price))}</small>`;
   }
 }
 
@@ -907,7 +931,7 @@ function onEvents(ev, now) {
         break;
       case EV.ALERTE: {
         const s = engine.hud()[HUD.sector];
-        announce("Alerte · signature massive", BOSSES[s], "Interception imminente", "alerte");
+        announce(t("alert.l1"), BOSSES[s], t("alert.l3"), "alerte");
         audio.sfx("alerte");
         audio.music("boss", { sector: s, seed: run.seed & 0xffff });
         break;
@@ -917,7 +941,7 @@ function onEvents(ev, now) {
         $("#hud .boss").classList.add("vu");
         break;
       case EV.PHASE:
-        announce(BOSSES[ev[i + 4]] ?? "", `Phase ${ROMAN[a] ?? a + 1}`, "", "court");
+        announce(BOSSES[ev[i + 4]] ?? "", t("phase", ROMAN[a] ?? a + 1), "", "court");
         audio.sfx("explosion_grosse", { pan });
         vibrate(80);
         break;
@@ -934,7 +958,7 @@ function onEvents(ev, now) {
       case EV.SECTEUR_FINI:
         clearedAt = 0;
         audio.music("victoire", { seed: run.seed & 0xffff });
-        announce("Secteur nettoyé", SECTORS[engine.hud()[HUD.sector]].name, "", "court");
+        announce(t("cleared.title"), SECTORS[engine.hud()[HUD.sector]].name, "", "court");
         break;
       case EV.FIN:
         audio.sfx("explosion_grosse", { pan });
@@ -960,7 +984,7 @@ function onEvents(ev, now) {
         break;
       case EV.OVERDRIVE:
         audio.sfx("overdrive");
-        announce("", "Surcharge", "", "court");
+        announce("", t("overdrive"), "", "court");
         break;
       case EV.OVERDRIVE_PRET:
         audio.sfx("valider", { gain: 0.6, pitch: 1.3 });
@@ -1000,7 +1024,7 @@ function updateHud(h, dt) {
   const score = Math.floor(h[HUD.score]);
   if (score !== lastHud.score) $("#hud .score").textContent = fmt((lastHud.score = score));
   const mult = Math.floor(h[HUD.mult] * 10) / 10;
-  if (mult !== lastHud.mult) $(".val-mult").textContent = `×${(lastHud.mult = mult).toFixed(1).replace(".", ",")}`;
+  if (mult !== lastHud.mult) $(".val-mult").textContent = `×${dec((lastHud.mult = mult))}`;
   $("#hud .mult .jauge i").style.transform = `scaleX(${clamp(h[HUD.combo], 0, 1)})`;
   $("#hud .mult").style.opacity = mult > 1 ? 1 : 0.35;
   if (h[HUD.sector] !== lastHud.sector || h[HUD.loop] !== lastHud.loop) {
@@ -1033,7 +1057,7 @@ function updateHud(h, dt) {
   if (boss >= 0) {
     $("#hud .boss .vie i").style.transform = `scaleX(${boss})`;
     $("#hud .boss .vie b").style.transform = `scaleX(${boss})`;
-    $(".val-phase").textContent = `Phase ${ROMAN[h[HUD.bossPhase]] ?? ""}`;
+    $(".val-phase").textContent = t("phase", ROMAN[h[HUD.bossPhase]] ?? "");
     if (!$("#hud .boss").classList.contains("vu") && h[HUD.state] === 0) {
       $(".val-boss").textContent = BOSSES[h[HUD.bossId]] ?? "";
       $("#hud .boss").classList.add("vu");
@@ -1174,16 +1198,16 @@ async function boot() {
     return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
   };
   try {
-    if (!document.createElement("canvas").getContext("webgl2")) throw new Error("Ce navigateur ne sait pas afficher WebGL2.");
-    await progress(0.08, "Allumage du moteur");
+    if (!document.createElement("canvas").getContext("webgl2")) throw new Error(t("load.nowebgl"));
+    await progress(0.08, t("load.engine"));
     const enginePromise = loadEngine(new URL("nebula.wasm", import.meta.url));
     const audioPromise = import("./audio/audio.js").then((m) => m.audio).catch(() => silence);
     engine = await enginePromise;
-    await progress(0.3, "Forge des vaisseaux");
+    await progress(0.3, t("load.ships"));
     const t0 = performance.now();
     atlas = buildAtlas({ scale: 2.5 });
     const t1 = performance.now();
-    await progress(0.7, "Préparation des nébuleuses");
+    await progress(0.7, t("load.nebulae"));
     renderer = new Renderer($("#scene"), { atlas, names: engine.names });
     const t2 = performance.now();
     console.info(`Nébula : atlas ${atlas.width}×${atlas.height} en ${Math.round(t1 - t0)} ms, rendu ${Math.round(t2 - t1)} ms, HDR ${renderer.hdr}`);
@@ -1202,7 +1226,7 @@ async function boot() {
     audio = await audioPromise;
     paint($("#bombe canvas"), "ic_bombe");
     paint($("#surcharge canvas"), "ic_overdrive");
-    await progress(1, "Prêt");
+    await progress(1, t("load.ready"));
     toTitle();
     requestAnimationFrame(loop);
     // Hooks for the end-to-end tests.
@@ -1215,7 +1239,7 @@ async function boot() {
     console.error(err);
     const e = $("#chargement .erreur");
     e.hidden = false;
-    e.textContent = `Impossible de lancer le jeu\u202f: ${err.message}`;
+    e.textContent = t("load.error", err.message);
   }
 }
 

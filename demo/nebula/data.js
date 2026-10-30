@@ -55,3 +55,75 @@ export const UPGRADES = [
 export const RARITY = ["Commune", "Rare", "Exotique"];
 
 export const UP = { PLASMA: 6, REPARATION: 11 };
+
+// ---------------------------------------------------------------- English
+
+// The same words in English. `localize(lang)` rewrites the tables above in place, so every part
+// of the page that reads them follows the language chosen in the settings.
+const EN = {
+  ships: [
+    { name: "Bolt", role: "Interceptor", text: "Twin blasters at a crazy rate. Quick, light, the first to launch." },
+    { name: "Bulwark", role: "Gunship", text: "Heavy armour, massive shells, three bombs in the hold. Takes what the others dodge." },
+    { name: "Wraith", role: "Stealth", text: "A blade. A tiny silhouette, piercing shots that go through the ranks." },
+    { name: "Nova", role: "Prototype", text: "An unstable plasma core. Its orbs crush everything, its overdrive charges half again as fast." },
+  ],
+  sectors: [
+    { name: "The Belt", place: "Kessler asteroid field" },
+    { name: "The Nebula", place: "The ionized clouds of Vega" },
+    { name: "The Station", place: "Ruins of the Halcyon shipyard" },
+    { name: "The Swarm", place: "The Queen's nest" },
+    { name: "The Heart", place: "At the center of everything" },
+    { name: "The Ice", place: "The tail of the comet Hesperia" },
+    { name: "The Forge", place: "The foundries of Vulcan" },
+    { name: "The Graveyard", place: "The wreck of the battleship Argo" },
+    { name: "The Storm", place: "In the eye of Thalassa" },
+    { name: "The Void", place: "Beyond everything" },
+  ],
+  bosses: ["The Crusher", "The Jellyfish", "The Fortress", "The Queen", "The Heart", "The Comet", "The Titan", "The Argo", "The Storm", "The Architect"],
+  rarity: ["Common", "Rare", "Exotic"],
+  upgrades: [
+    { name: "Fire rate", text: () => "Guns fire 16 % faster." },
+    { name: "Power", text: () => "+18 % damage for every weapon." },
+    { name: "Multishot", text: () => "One more stream of fire, fanned out." },
+    { name: "Beam", text: (l) => (l === 1 ? "A continuous beam melts whatever passes in front of the nose." : "A wider, hotter beam.") },
+    { name: "Missiles", text: (l) => `Salvos of ${1 + l} homing missiles.` },
+    { name: "Railgun", text: (l) => (l === 1 ? "An instant line pierces the whole column." : "More frequent, more devastating rail shots.") },
+    { name: "Plasma", text: () => "Two heavy orbs leave from each flank." },
+    { name: "Shards", text: () => "Every hit throws shards at nearby enemies." },
+    { name: "Drones", text: (l) => (l === 1 ? "A drone escorts you and aims on its own." : `${l} escort drones.`) },
+    { name: "Singularity", text: (l) => (l === 1 ? "Opens a black hole that pulls in and grinds everything." : "A wider, more frequent singularity.") },
+    { name: "Shield", text: () => "One shield point that recharges on its own." },
+    { name: "Repair", text: () => "Repairs 2 hull points." },
+    { name: "Magnet", text: () => "Pulls crystals and energy from much farther away." },
+    { name: "Critical", text: () => "+6 % chance of a critical hit." },
+    { name: "Piercing", text: () => "Shots go through one more enemy." },
+    { name: "Ricochet", text: () => "Shots bounce toward another target." },
+    { name: "Thrusters", text: () => "Faster ship and projectiles." },
+    { name: "Overdrive", text: () => "Overdrive lasts 0.75 s longer and charges faster." },
+    { name: "Bomb bay", text: () => "One more bomb, bay refilled." },
+    { name: "Graze", text: () => "Grazing bullets pays more, from farther away." },
+    { name: "Arc", text: () => "Shots set off chain lightning." },
+    { name: "Cryo field", text: () => "Enemy bullets slow down near the ship." },
+    { name: "Reflexes", text: () => "Time freezes when a bullet is about to hit you." },
+    { name: "Hull", text: () => "+1 maximum hull point." },
+    { name: "Prospector", text: () => "+25 % crystals collected." },
+    { name: "Blades", text: (l) => (l === 1 ? "A blade circles the ship and cuts through everything." : `${l} orbiting blades.`) },
+  ],
+};
+
+const FR = {
+  ships: SHIPS.map(({ name, role, text }) => ({ name, role, text })),
+  sectors: SECTORS.map(({ name, place }) => ({ name, place })),
+  bosses: [...BOSSES],
+  rarity: [...RARITY],
+  upgrades: UPGRADES.map(({ name, text }) => ({ name, text })),
+};
+
+export function localize(lang) {
+  const src = lang === "fr" ? FR : EN;
+  SHIPS.forEach((s, i) => Object.assign(s, src.ships[i]));
+  SECTORS.forEach((s, i) => Object.assign(s, src.sectors[i]));
+  UPGRADES.forEach((u, i) => Object.assign(u, src.upgrades[i]));
+  BOSSES.splice(0, BOSSES.length, ...src.bosses);
+  RARITY.splice(0, RARITY.length, ...src.rarity);
+}
