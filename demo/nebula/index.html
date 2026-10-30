@@ -274,6 +274,9 @@
   @keyframes glisse { 0%, 100% { transform: translateX(-46px); } 50% { transform: translateX(46px); } }
   #rotation { display: none; }
   .retour-haut { position: absolute; left: calc(var(--gauche) + 10px); top: calc(var(--haut) + 10px); width: 44px; height: 44px; display: grid; place-items: center; }
+  /* The gamepad's place in a menu. */
+  body.manette .bouton:focus, body.manette .choixs button:focus, body.manette .vaisseaux button:focus, body.manette .retour-haut:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
+  body.manette .carte:focus { filter: brightness(1.35); transform: translateX(6px); }
   .retour-haut::before { content: ""; width: 12px; height: 12px; border-left: 2px solid var(--texte); border-bottom: 2px solid var(--texte); transform: translateX(3px) rotate(45deg); }
 </style>
 </head>
@@ -327,8 +330,8 @@
       <div class="cases vie"></div>
     </div>
     <div class="actions">
-      <button id="surcharge" class="rond" aria-label="Surcharge"><canvas width="68" height="68"></canvas></button>
-      <button id="bombe" class="rond" aria-label="Bombe"><canvas width="68" height="68"></canvas><span class="compte">2</span></button>
+      <button id="surcharge" class="rond" aria-label="Overdrive" data-t-aria="overdrive"><canvas width="68" height="68"></canvas></button>
+      <button id="bombe" class="rond" aria-label="Bomb" data-t-aria="bomb"><canvas width="68" height="68"></canvas><span class="compte">2</span></button>
     </div>
   </div>
   <div class="xp"><i></i></div>
@@ -429,7 +432,7 @@
 </section>
 
 <section id="hangar" class="ecran panneau">
-  <button class="retour-haut" data-action="accueil" aria-label="Retour"></button>
+  <button class="retour-haut" data-action="accueil" aria-label="Back" data-t-aria="back"></button>
   <div class="col">
     <div class="petit" data-t="hangar.sub">Choose your ship</div>
     <h2 data-t="title.hangar">Hangar</h2>
@@ -441,7 +444,7 @@
 </section>
 
 <section id="reglages" class="ecran panneau">
-  <button class="retour-haut" data-action="fermer-reglages" aria-label="Retour"></button>
+  <button class="retour-haut" data-action="fermer-reglages" aria-label="Back" data-t-aria="back"></button>
   <div class="col">
     <div class="petit" data-t="settings.sub">Options</div>
     <h2 data-t="settings.title">Settings</h2>

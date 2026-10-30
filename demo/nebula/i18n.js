@@ -10,6 +10,8 @@ const W = {
     "load.nebulae": "Lighting the nebulae",
     "load.ready": "Ready",
     "load.nowebgl": "This browser cannot display WebGL2.",
+    "load.noengine": "engine not found",
+    bomb: "Bomb",
     "load.error": (m) => `The game cannot start: ${m}`,
 
     "title.record": "Best",
@@ -18,7 +20,7 @@ const W = {
     "title.hangar": "Hangar",
     "title.settings": "Settings",
     "title.dailyBest": (n) => `Best ${n}`,
-    crystals: (n) => `${n} crystals`,
+    crystals: (n) => `${n} ${n === "1" ? "crystal" : "crystals"}`,
 
     sector: (n) => `Sector ${n}`,
     loop: (n) => `Loop ${n}`,
@@ -61,7 +63,7 @@ const W = {
     "end.dailyDestroyed": "Daily challenge · ship destroyed",
     "end.abandoned": "Mission abandoned",
     "end.newRecord": "New record",
-    "end.gain": (g, total) => `+${g} crystals · ${total} in all`,
+    "end.gain": (g, total) => `+${t("crystals", g)} · ${total} in all`,
     "end.replay": "Play again",
     "end.share": "Share",
     "end.copied": "Copied",
@@ -70,7 +72,7 @@ const W = {
 
     "victory.title": "Victory",
     "victory.sub": (daily, ship) => `${daily ? "Daily challenge · " : ""}All ten sectors · ${ship}`,
-    "victory.gain": (g, b, total) => `+${g} crystals (${b} for the ending) · ${total} in all`,
+    "victory.gain": (g, b, total) => `+${t("crystals", g)} (${b} for the ending) · ${total} in all`,
     "victory.thanks": "Thank you for playing.",
     "victory.home": "Back to home",
     epilogue: ["The Architect has fallen.", "The Void closes behind you.", "Beyond the last nebula, there is no more war.", "Only light."],
@@ -132,6 +134,8 @@ const W = {
     "load.nebulae": "Préparation des nébuleuses",
     "load.ready": "Prêt",
     "load.nowebgl": "Ce navigateur ne sait pas afficher WebGL2.",
+    "load.noengine": "moteur introuvable",
+    bomb: "Bombe",
     "load.error": (m) => `Impossible de lancer le jeu : ${m}`,
 
     "title.record": "Record",
@@ -140,7 +144,7 @@ const W = {
     "title.hangar": "Hangar",
     "title.settings": "Réglages",
     "title.dailyBest": (n) => `Record ${n}`,
-    crystals: (n) => `${n} cristaux`,
+    crystals: (n) => `${n} ${n === "0" || n === "1" ? "cristal" : "cristaux"}`,
 
     sector: (n) => `Secteur ${n}`,
     loop: (n) => `Boucle ${n}`,
@@ -183,7 +187,7 @@ const W = {
     "end.dailyDestroyed": "Défi du jour · vaisseau détruit",
     "end.abandoned": "Mission abandonnée",
     "end.newRecord": "Nouveau record",
-    "end.gain": (g, total) => `+${g} cristaux · ${total} au total`,
+    "end.gain": (g, total) => `+${t("crystals", g)} · ${total} au total`,
     "end.replay": "Rejouer",
     "end.share": "Partager",
     "end.copied": "Copié",
@@ -192,7 +196,7 @@ const W = {
 
     "victory.title": "Victoire",
     "victory.sub": (daily, ship) => `${daily ? "Défi du jour · " : ""}Les dix secteurs · ${ship}`,
-    "victory.gain": (g, b, total) => `+${g} cristaux (dont ${b} pour la fin) · ${total} au total`,
+    "victory.gain": (g, b, total) => `+${t("crystals", g)} (dont ${b} pour la fin) · ${total} au total`,
     "victory.thanks": "Merci d'avoir joué.",
     "victory.home": "Retour à l'accueil",
     epilogue: ["L'Architecte est tombé.", "Le Néant se referme derrière vous.", "Au-delà de la dernière nébuleuse, il n'y a plus de guerre.", "Seulement la lumière."],
@@ -270,4 +274,5 @@ export function t(key, ...args) {
 export function translatePage(root = document) {
   for (const el of root.querySelectorAll("[data-t]")) el.textContent = t(el.dataset.t);
   for (const el of root.querySelectorAll("[data-t-html]")) el.innerHTML = t(el.dataset.tHtml);
+  for (const el of root.querySelectorAll("[data-t-aria]")) el.setAttribute("aria-label", t(el.dataset.tAria));
 }

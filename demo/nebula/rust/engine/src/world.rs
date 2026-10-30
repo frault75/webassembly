@@ -1486,5 +1486,7 @@ impl Game {
         h[40] = p.invul;
         h[41] = self.slowmo.max(0.0) + self.hitstop.max(0.0);
         h[42] = self.dead_t;
+        // The beam: 1 while it fires, 2 while it burns something (the page gives it its sound).
+        h[43] = if p.laser_len > 0.0 && !p.hidden && self.state == 0 { if p.laser_hit { 2.0 } else { 1.0 } } else { 0.0 };
     }
 }

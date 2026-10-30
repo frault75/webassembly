@@ -11,6 +11,8 @@
 // The engine writes the instances straight into its memory; they are sent
 // to the GPU as they are.
 
+import { t } from "./i18n.js";
+
 const QUAD = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
 const FLOATS = 12; // per instance: x y angle w h frame flash glow r g b a
 const MAX_LIGHTS = 16;
@@ -500,7 +502,7 @@ export class Renderer {
   constructor(canvas, { atlas, names }) {
     this.canvas = canvas;
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, premultipliedAlpha: false, powerPreference: "high-performance", preserveDrawingBuffer: false });
-    if (!gl) throw new Error("WebGL2 indisponible");
+    if (!gl) throw new Error(t("load.nowebgl"));
     this.gl = gl;
     this.hdr = !!(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"));
     gl.getExtension("OES_texture_float_linear");

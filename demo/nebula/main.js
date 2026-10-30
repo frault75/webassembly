@@ -6,12 +6,15 @@ import { loadEngine, EV, HUD } from "./engine.js";
 import { Renderer } from "./render.js";
 import { buildAtlas, frameToCanvas } from "./atlas.js";
 import { SHIPS, SECTORS, BOSSES, UPGRADES, RARITY, UP, localize } from "./data.js";
-import { t, setLang, getLang, locale, translatePage } from "./i18n.js";
+import { t, setLang, getLang, locale, translatePage, LANGS } from "./i18n.js";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const fmt = (n) => Math.floor(n).toLocaleString(locale());
+let numbers = new Intl.NumberFormat("en-US");
+const fmt = (n) => numbers.format(Math.floor(n));
+// 70 % in French, 70% in English.
+const pct = (n) => (getLang() === "fr" ? `${n}\u202f%` : `${n}%`);
 // 1.2 in English, 1,2 in French.
 const dec = (n, d = 1) => (getLang() === "fr" ? n.toFixed(d).replace(".", ",") : n.toFixed(d));
 const ROMAN = ["I", "II", "III", "IV", "V"];
@@ -25,12 +28,39 @@ const DEFAULTS = { credits: 0, best: 0, ship: 0, unlocked: [true, false, false, 
 // How bright the sky and the gas are: the softer, the easier the bullets are to read.
 const DECOR = { vif: 1, doux: 0.72, sombre: 0.45 };
 const save = (() => {
+  let s = {};
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SAVE_KEY) || "{}") };
-  } catch {
-    return { ...DEFAULTS };
-  }
+    s = JSON.parse(localStorage.getItem(SAVE_KEY) || "{}") || {};
+  } catch {}
+  return sanitize(s);
 })();
+// Whatever is stored, the game gets a save of the right shape: a damaged value falls back to its default.
+function sanitize(s) {
+  const d = structuredClone(DEFAULTS);
+  if (typeof s !== "object" || Array.isArray(s)) return d;
+  const num = (v, def, lo = 0, hi = 1e12) => (Number.isFinite(v) ? clamp(v, lo, hi) : def);
+  const one = (v, list, def) => (list.includes(v) ? v : def);
+  const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+  d.credits = num(s.credits, 0);
+  d.best = num(s.best, 0);
+  d.unlocked = d.unlocked.map((u, i) => i === 0 || (Array.isArray(s.unlocked) && s.unlocked[i] === true));
+  d.ship = Number.isInteger(s.ship) && d.unlocked[s.ship] ? s.ship : 0;
+  d.musique = num(s.musique, d.musique, 0, 100);
+  d.effets = num(s.effets, d.effets, 0, 100);
+  d.sensibilite = num(s.sensibilite, d.sensibilite, 50, 250);
+  d.qualite = one(s.qualite, ["auto", "haute", "eco"], d.qualite);
+  d.decor = one(s.decor, Object.keys(DECOR), d.decor);
+  d.langue = one(s.langue, LANGS, (navigator.language || "").toLowerCase().startsWith("fr") ? "fr" : "en");
+  d.photo = one(s.photo, ["off", "on"], "off");
+  d.avert = s.avert === true;
+  d.parties = num(s.parties, 0);
+  d.vuConsigne = s.vuConsigne === true;
+  const j = obj(s.jour), r = obj(s.record), f = obj(s.fin);
+  d.jour = { date: typeof j.date === "string" ? j.date : "", best: num(j.best, 0) };
+  d.record = { secteur: num(r.secteur, 0) };
+  d.fin = { vues: num(f.vues, 0), temps: num(f.temps, 0) };
+  return d;
+}
 // Photosensitive mode: no strobing anywhere, flashes turned into slow, soft glows, a calmer camera.
 const safe = () => save.photo === "on";
 function applySafe() {
@@ -40,6 +70,7 @@ function applySafe() {
 }
 function setLanguage(l) {
   setLang(l);
+  numbers = new Intl.NumberFormat(locale());
   localize(getLang());
   translatePage();
 }
@@ -52,7 +83,7 @@ function store() {
 
 // ---------------------------------------------------------------- audio (optional: the game runs silent without it)
 
-const silence = { unlock: async () => {}, setVolumes() {}, music() {}, intensity() {}, danger() {}, slowmo() {}, sfx() {}, stop() {}, suspend() {}, resume() {} };
+const silence = { unlock: async () => {}, setVolumes() {}, music() {}, intensity() {}, danger() {}, slowmo() {}, sfx() {}, beam() {}, stop() {}, suspend() {}, resume() {} };
 let audio = silence;
 function unlockAudio() {
   audio.unlock().then(() => audio.setVolumes({ music: save.musique / 100, sfx: save.effets / 100 })).catch(() => {});
@@ -73,7 +104,7 @@ let ending = 0; // seconds since the run ended (death)
 let clearedAt = -1;
 let epilogue = null; // the ending after the tenth boss: { t, next } (seconds, index of the next step)
 const levelsWaiting = [];
-const input = { mode: 0, tx: 180, ty: 560, dx: 0, dy: 0, buttons: 0, lead: -1, pointers: new Map(), keys: new Set(), pad: false, padPrev: [], mouse: false };
+const input = { mode: 0, tx: 180, ty: 560, dx: 0, dy: 0, buttons: 0, lead: -1, pointers: new Map(), keys: new Set(), pad: false, padPrev: [], padNav: 0, mouse: false };
 
 function icon(name, size) {
   const key = `${name}:${size}`;
@@ -97,7 +128,17 @@ function paint(canvas, name) {
 
 // ---------------------------------------------------------------- screens
 
+// Screens that open by themselves ignore taps for a moment: a tap meant for the game must not pick a card.
+const SELF_OPENING = ["choix", "bilan", "fin", "victoire"];
+let lockUntil = 0;
+const locked = () => performance.now() < lockUntil;
 function show(...ids) {
+  if (ids.some((id) => SELF_OPENING.includes(id) && !shown(id))) lockUntil = performance.now() + 450;
+  // Fingers down when a screen opens are forgotten: their lift may never come.
+  if (ids.some((id) => id !== "hud")) {
+    input.pointers.clear();
+    input.lead = -1;
+  }
   for (const s of $$(".ecran")) if (s.id !== "chargement") s.classList.toggle("ouvert", ids.includes(s.id));
 }
 function shown(id) {
@@ -151,6 +192,7 @@ function dailySeed() {
 
 function toTitle() {
   mode = "titre";
+  clearVeil();
   paused = false;
   choosing = null;
   run = null;
@@ -269,12 +311,13 @@ function card(id, onPick) {
   $(".nom", b).textContent = u.name;
   $(".desc", b).textContent = u.text(lv + 1);
   if (max < 50) $(".pips", b).innerHTML = Array.from({ length: max }, (_, i) => `<i class="${i < lv ? "pris" : i === lv ? "nouveau" : ""}"></i>`).join("");
-  b.addEventListener("click", () => onPick(id, b));
+  b.addEventListener("click", () => !locked() && onPick(id, b));
   return b;
 }
 
 function openChoice(level) {
-  if (mode !== "jeu") return;
+  // A ship already exploding gets no cards: the game over comes first.
+  if (mode !== "jeu" || ending > 0) return;
   choosing = { level };
   setTimeScale(0.015);
   audio.slowmo(true);
@@ -289,13 +332,13 @@ function openChoice(level) {
 }
 
 function pick(id, el) {
-  if (!choosing) return;
+  if (!choosing || choosing.closing) return;
   engine.upgrade(id);
   run.taken.push(id);
   audio.sfx("amelioration");
   for (const c of $$("#choix .carte")) c.classList.add(c === el ? "choisie" : "ecartee");
-  choosing = { ...choosing, closing: true };
-  setTimeout(closeChoice, 380);
+  const closing = (choosing = { ...choosing, closing: true });
+  setTimeout(() => choosing === closing && closeChoice(), 380);
 }
 
 function closeChoice() {
@@ -319,14 +362,21 @@ function openCleared() {
   ]);
   const box = $(".val-bilan-cartes");
   box.innerHTML = "";
+  // The world all but stops under the reward: nothing moves, the clock barely runs.
+  setTimeScale(0.02);
+  const thisRun = run;
+  let taken = false;
+  const leave = () => run === thisRun && mode === "jeu" && shown("bilan") && nextSector();
   for (const id of offer(3, 1)) {
     box.append(
       card(id, (pid, el) => {
+        if (taken) return;
+        taken = true;
         engine.upgrade(pid);
         run.taken.push(pid);
         audio.sfx("amelioration");
         for (const c of $$(".carte", box)) c.classList.add(c === el ? "choisie" : "ecartee");
-        setTimeout(nextSector, 420);
+        setTimeout(leave, 420);
       }),
     );
   }
@@ -334,7 +384,7 @@ function openCleared() {
     const b = document.createElement("button");
     b.className = "bouton principal";
     b.innerHTML = `<span>${t("continue")}</span><span class='fleche'></span>`;
-    b.onclick = nextSector;
+    b.onclick = () => !taken && (taken = true) && leave();
     box.append(b);
   }
   show("hud", "bilan");
@@ -343,6 +393,7 @@ function openCleared() {
 function nextSector() {
   engine.nextSector();
   engine.step(0);
+  setTimeScale(1, true);
   const h = engine.hud();
   run.cleared++;
   clearedAt = -1;
@@ -360,11 +411,16 @@ function nextSector() {
 // The ship escapes through hyperspace, a white flash, a few lines, the title, then the victory.
 // When each line of the epilogue appears, in seconds.
 const EPILOGUE = [3.6, 6.4, 9.2, 12.0];
+function clearVeil() {
+  veilT = 0;
+  $("#voile").style.opacity = 0;
+}
 function playEnding() {
   mode = "epilogue";
+  clearVeil();
   clearedAt = -1;
   choosing = null;
-  epilogue = { t: 0, start: performance.now(), next: 0, flash: false };
+  epilogue = { t: 0, next: 0, flash: false };
   $("#epilogue .lignes").innerHTML = "";
   show("epilogue");
   $("#hud .boss").classList.remove("vu");
@@ -375,8 +431,7 @@ function playEnding() {
 }
 function epilogueStep(dt) {
   const e = epilogue;
-  // Real time, so a slow frame never stretches the sequence.
-  e.t = (performance.now() - e.start) / 1000;
+  e.t += dt;
   // The ship comes to the middle, then rushes up and out while the stars streak past.
   const y = e.t < 1.6 ? 470 : Math.max(20, 470 - (e.t - 1.6) * 520);
   engine.input(0, 180, y, 0);
@@ -456,6 +511,7 @@ function endRun(abandon = false) {
   if (mode !== "jeu") return;
   const h = engine.hud();
   mode = "fin";
+  clearVeil();
   paused = false;
   choosing = null;
   setTimeScale(1, true);
@@ -545,7 +601,7 @@ function openSettings(back) {
     const k = r.dataset.reglage;
     if (r.tagName === "INPUT") {
       r.value = save[k];
-      $(`.val-${k}`).textContent = k === "sensibilite" ? `${dec(save[k] / 100)}×` : `${save[k]}\u202f%`;
+      $(`.val-${k}`).textContent = k === "sensibilite" ? `${dec(save[k] / 100)}×` : pct(save[k]);
     } else for (const b of $$("button", r)) b.classList.toggle("actif", b.dataset.v === save[k]);
   }
   show(...(back === "pause" ? ["hud", "reglages"] : ["reglages"]));
@@ -554,7 +610,7 @@ for (const r of $$("input[data-reglage]")) {
   r.addEventListener("input", () => {
     const k = r.dataset.reglage;
     save[k] = Number(r.value);
-    $(`.val-${k}`).textContent = k === "sensibilite" ? `${dec(save[k] / 100)}×` : `${save[k]}\u202f%`;
+    $(`.val-${k}`).textContent = k === "sensibilite" ? `${dec(save[k] / 100)}×` : pct(save[k]);
     audio.setVolumes({ music: save.musique / 100, sfx: save.effets / 100 });
     if (k === "effets") audio.sfx("survol");
     store();
@@ -586,6 +642,7 @@ for (const b of $$("[data-reglage=langue] button")) {
     // What the code wrote on screen, rewritten in the new language.
     if (shown("reglages")) openSettings(settingsBack);
     lastHud.sector = -1;
+    lastHud.phase = "";
     titleTexts();
     if (run) {
       const h = engine.hud();
@@ -679,7 +736,7 @@ function renderHangar() {
 
 document.addEventListener("click", (e) => {
   const b = e.target.closest?.("[data-action]");
-  if (!b) return;
+  if (!b || locked()) return;
   const a = b.dataset.action;
   audio.sfx(a === "accueil" || a === "fermer-reglages" ? "retour" : "valider");
   if (a === "jouer") startRun(false);
@@ -749,6 +806,7 @@ function aimMouse(e) {
 }
 
 window.addEventListener("pointerdown", (e) => {
+  document.body.classList.remove("manette");
   if (!playing() || e.target.closest?.("button")) return;
   if (e.pointerType === "mouse") {
     aimMouse(e);
@@ -802,7 +860,8 @@ window.addEventListener("pointermove", (e) => {
 });
 const lift = (e) => {
   input.pointers.delete(e.pointerId);
-  if (e.pointerId === input.lead) input.lead = -1;
+  // After a two-finger bomb, the finger still down keeps steering from where it is.
+  if (e.pointerId === input.lead) input.lead = input.pointers.size ? input.pointers.keys().next().value : -1;
 };
 window.addEventListener("pointerup", lift);
 window.addEventListener("pointercancel", lift);
@@ -822,7 +881,7 @@ window.addEventListener("keydown", (e) => {
     }
   }
   if (e.code === "Enter") activatePrimary();
-  if (e.code in KEYS || e.code === "Space") e.preventDefault();
+  if ((e.code in KEYS || e.code === "Space") && !(e.target instanceof HTMLInputElement)) e.preventDefault();
 });
 window.addEventListener("keyup", (e) => input.keys.delete(e.code));
 window.addEventListener("blur", () => input.keys.clear());
@@ -869,11 +928,7 @@ function readPad() {
       if (edge(1) || edge(7) || edge(5)) press(2);
     }
   }
-  if (edge(0) && mode !== "jeu") activatePrimary();
-  if (choosing && !choosing.closing) {
-    const cards = $$("#choix .carte");
-    if (edge(0) && cards.length) cards[0].click();
-  }
+  if (!playing()) padMenu(edge, y);
   input.padPrev = p.buttons.map((b) => b.pressed);
   if (l > 0.18) {
     input.mode = 1;
@@ -883,7 +938,26 @@ function readPad() {
     input.mouse = false;
     return true;
   }
+  // Stick back in the middle: the ship stops.
+  if (input.pad) input.dx = input.dy = 0;
   return input.pad;
+}
+
+// Menus with a gamepad: up and down move between the buttons, A presses, B goes back.
+function padMenu(edge, y) {
+  const open = $$(".ecran.ouvert").filter((s) => s.id !== "hud").pop();
+  if (!open) return;
+  const items = $$(".carte, .bouton, .choixs button, .vaisseaux button, .retour-haut", open).filter((b) => !b.disabled && b.offsetParent);
+  const nav = y > 0.5 ? 1 : y < -0.5 ? -1 : 0;
+  const step = nav !== input.padNav ? nav : 0;
+  input.padNav = nav;
+  const at = items.indexOf(document.activeElement);
+  if (step && items.length) {
+    document.body.classList.add("manette");
+    items[at < 0 ? (step > 0 ? 0 : items.length - 1) : (at + step + items.length) % items.length].focus();
+  }
+  if (edge(0)) (at >= 0 ? items[at] : open.querySelector(".carte, .bouton.principal"))?.click();
+  if (edge(1)) open.querySelector(".retour-haut, [data-action=reprendre]")?.click();
 }
 
 function sendInput() {
@@ -972,7 +1046,7 @@ function onEvents(ev, now) {
       case EV.BOSS_MORT:
         audio.sfx("boss_mort", { pan });
         audio.slowmo(true);
-        setTimeout(() => audio.slowmo(false), 2200);
+        setTimeout(() => !choosing && audio.slowmo(false), 2200);
         vibrate(200);
         $("#hud .boss").classList.remove("vu");
         break;
@@ -1020,8 +1094,7 @@ function onEvents(ev, now) {
         audio.sfx("rail", { pan });
         break;
       case EV.LASER:
-        audio.sfx("tir_laser", { pan, gain: 0.5 });
-        break;
+        break; // the beam has a continuous voice of its own, fed every frame (loop)
     }
   }
 }
@@ -1038,7 +1111,7 @@ function flashVeil() {
 
 // ---------------------------------------------------------------- HUD
 
-const lastHud = { score: -1, mult: -1, hull: -1, maxHull: -1, shield: -1, maxShield: -1, level: -1, bombs: -1, sector: -1, loop: -1 };
+const lastHud = { score: -1, mult: -1, hull: -1, maxHull: -1, shield: -1, maxShield: -1, level: -1, bombs: -1, sector: -1, loop: -1, phase: "" };
 function cells(box, n, full) {
   if (box.children.length !== n) box.innerHTML = "<i></i>".repeat(n);
   [...box.children].forEach((c, i) => c.classList.toggle("vide", i >= full));
@@ -1081,7 +1154,8 @@ function updateHud(h, dt) {
   if (boss >= 0) {
     $("#hud .boss .vie i").style.transform = `scaleX(${boss})`;
     $("#hud .boss .vie b").style.transform = `scaleX(${boss})`;
-    $(".val-phase").textContent = t("phase", ROMAN[h[HUD.bossPhase]] ?? "");
+    const phase = t("phase", ROMAN[h[HUD.bossPhase]] ?? "");
+    if (phase !== lastHud.phase) $(".val-phase").textContent = lastHud.phase = phase;
     if (!$("#hud .boss").classList.contains("vu") && h[HUD.state] === 0) {
       $(".val-boss").textContent = BOSSES[h[HUD.bossId]] ?? "";
       $("#hud .boss").classList.add("vu");
@@ -1095,7 +1169,7 @@ function updateHud(h, dt) {
 
 // ---------------------------------------------------------------- quality
 
-const quality = { scale: 1, acc: 0, n: 0, good: 0 };
+const quality = { scale: 1, acc: 0, n: 0, good: 0, dts: [], probe: null, capped: false, dpr: window.devicePixelRatio || 1 };
 function maxScale() {
   const dpr = window.devicePixelRatio || 1;
   return save.qualite === "eco" ? Math.min(dpr, 1) : Math.min(dpr, 2);
@@ -1114,11 +1188,28 @@ function adapt(dt) {
   if (save.qualite !== "auto" || document.hidden) return;
   quality.acc += dt;
   quality.n++;
+  quality.dts.push(dt);
   if (quality.acc < 2) return;
   const avg = quality.acc / quality.n;
+  // A steady 30 or 50 Hz may be the screen's own pace (Low Power Mode, a 50 Hz display), not a struggle.
+  const steady = quality.dts.filter((d) => Math.abs(d - avg) < 0.003).length > quality.dts.length * 0.85;
   quality.acc = 0;
   quality.n = 0;
-  if (avg > 0.0195 && quality.scale > 0.75) {
+  quality.dts.length = 0;
+  const probe = quality.probe;
+  quality.probe = null;
+  if (probe) {
+    // One step coarser changed nothing: the pace is not ours to fix, go back to the sharp picture.
+    if (avg > probe.avg * 0.85) {
+      quality.scale = probe.scale;
+      quality.capped = true;
+      resize();
+      return;
+    }
+  }
+  if (avg < 0.0175) quality.capped = false;
+  if (avg > 0.0195 && quality.scale > 0.75 && !(steady && quality.capped)) {
+    if (steady) quality.probe = { scale: quality.scale, avg };
     quality.scale = Math.max(0.75, quality.scale - 0.25);
     quality.good = 0;
     resize();
@@ -1163,15 +1254,18 @@ function loop(now) {
   }
   // Behind the end screens the run is over: its scene stays still.
   const frozen = paused || mode === "boot" || mode === "fin";
+  const steering = !frozen && mode === "jeu" && playing();
   if (!frozen) {
-    if (mode === "jeu" && playing()) sendInput();
+    if (steering) sendInput();
     else if (mode === "jeu") engine.input(0, input.tx, input.ty, 0);
     else if (mode === "epilogue") epilogueStep(dt);
     const t0 = performance.now();
     const ev = engine.step(dt);
     perf.step += performance.now() - t0;
     if (ev.length) onEvents(ev, now);
-  } else if (mode === "jeu") readPad();
+  }
+  // Outside play the gamepad drives the menus (and Start resumes from pause).
+  if (!steering) readPad();
   const t1 = performance.now();
   document.body.classList.toggle("souris", mode === "jeu" && input.mouse && playing());
   const f = engine.frame();
@@ -1193,7 +1287,10 @@ function loop(now) {
   if (++perf.n === 60) showPerf(f);
   const h = f.hud;
   updateHud(h, dt);
-  if (mode === "jeu") {
+  // The beam's voice, fed every frame while it fires; it falls silent the moment it stops.
+  const beam = steering ? h[HUD.beam] : 0;
+  audio.beam({ on: beam > 0, hit: beam > 1, pan: clamp((h[HUD.x] / 180 - 1) * 0.7, -1, 1) });
+  if (mode === "jeu" && !paused) {
     if (ending > 0) {
       ending += dt;
       if (h[HUD.deadT] > 2.6 || ending > 4) endRun(false);
@@ -1221,9 +1318,20 @@ const sideways = matchMedia("(orientation: landscape) and (max-height: 500px) an
 sideways.addEventListener?.("change", () => sideways.matches && playing() && setPause(true));
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && playing()) setPause(true);
+  input.pointers.clear();
+  input.lead = -1;
   last = 0;
 });
-window.addEventListener("resize", () => renderer && resize());
+window.addEventListener("resize", () => {
+  if (!renderer) return;
+  // Moved to another screen, or zoomed: the sharpest picture is measured again.
+  if ((window.devicePixelRatio || 1) !== quality.dpr) {
+    quality.dpr = window.devicePixelRatio || 1;
+    quality.scale = maxScale();
+    quality.capped = false;
+  }
+  resize();
+});
 
 // ---------------------------------------------------------------- boot
 

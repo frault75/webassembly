@@ -2,6 +2,8 @@
 // straight out of its memory: no copies, the views are rebuilt only when the
 // memory grows.
 
+import { t } from "./i18n.js";
+
 export const EV = {
   TIR: 1, IMPACT: 2, EXPLOSION: 3, TOUCHE: 4, BOUCLIER: 5, RAMASSE: 6, NIVEAU: 7, ALERTE: 8, BOSS: 9, PHASE: 10,
   BOSS_MORT: 11, VAGUE: 12, SECTEUR_FINI: 13, FIN: 14, BOMBE: 15, TROU_NOIR: 16, GRAZE: 17, COMBO: 18,
@@ -14,12 +16,12 @@ export const HUD = {
   od: 10, odTime: 11, mult: 12, combo: 13, boss: 14, bossId: 15, sector: 16, progress: 17, credits: 18, time: 19,
   kills: 20, shake: 21, chroma: 22, flash: 23, x: 24, y: 25, state: 26, timeScale: 27, grazes: 28, loop: 29,
   bossPhase: 30, enemies: 31, bullets: 32, particles: 33, holeX: 34, holeY: 35, holeR: 36, odReady: 37, danger: 38,
-  scroll: 39, invul: 40, slow: 41, deadT: 42,
+  scroll: 39, invul: 40, slow: 41, deadT: 42, beam: 43,
 };
 
 export async function loadEngine(url) {
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`moteur introuvable (${res.status})`);
+  if (!res.ok) throw new Error(`${t("load.noengine")} (${res.status})`);
   const bytes = await res.arrayBuffer();
   const { instance } = await WebAssembly.instantiate(bytes, {});
   return new Engine(instance.exports);

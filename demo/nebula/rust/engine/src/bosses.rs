@@ -1133,13 +1133,13 @@ pub fn on_part_death(g: &mut Game, e: &Enemy) {
     }
     let (x, y) = (e.x, e.y);
     g.boss_slot = -1;
-    // Every other part of the boss goes with it.
+    // Every other part of the boss goes with it, and so does its escort (ghosts, swarm, mines).
     for s in 0..g.enemies.len() {
         let o = &g.enemies[s];
-        if o.alive && o.kind == k::BOSS {
-            let (ox, oy, r) = (o.x, o.y, o.r);
+        if o.alive {
+            let (ox, oy, r, part) = (o.x, o.y, o.r, o.kind == k::BOSS);
             g.kill_slot(s);
-            g.explode(ox, oy, 2, g.pal.accent, r);
+            g.explode(ox, oy, if part { 2 } else { 1 }, g.pal.accent, r);
         }
     }
     // Bullets become crystals.
@@ -1165,6 +1165,9 @@ pub fn on_part_death(g: &mut Game, e: &Enemy) {
 // The fireworks after a boss: explosions for a few seconds, then the sector is over.
 pub fn death_sequence(g: &mut Game, dt: f32) {
     let (x, y) = g.boss_death;
+    // Nothing can hurt the ship once the boss is dead, until the next sector starts.
+    g.eb.clear();
+    g.lasers.clear();
     g.dir.warn_t -= dt;
     g.dir.t += dt;
     if g.dir.t > 0.12 {
