@@ -2297,6 +2297,961 @@ def('boss5_petale', 60, 110, (P) => {
   A.save(); A.clip(blade.p); A.strokeStyle = 'rgba(255,250,230,0.7)'; A.lineWidth = 0.5;
   A.beginPath(); A.moveTo(-1, -52); A.bezierCurveTo(-6, -40, -19, -22, -20.6, -4); A.stroke(); A.restore();
 });
+// ===== shared helpers for sectors 6–10
+
+// the normal of a flat facet through three [x, y, z] points (z toward the viewer, world units) and its key-light terms
+function facetLight(a, b, c) {
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+  let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+  if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+  const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+  const d = Math.max(0, nx * L3[0] + ny * L3[1] + nz * L3[2]);
+  const hx = L3[0], hy = L3[1], hz = L3[2] + 1, hl = Math.hypot(hx, hy, hz);
+  return { nx, ny, nz, d, s: Math.max(0, (nx * hx + ny * hy + nz * hz) / hl) };
+}
+
+// a craggy closed outline: radius as a function of the angle (harmonics and flat cleavage planes), max R0
+function craggy(rng, R0, irr = 0.12, ncut = 4) {
+  const harm = [];
+  for (let k = 2; k <= 7; k++) harm.push([k, ((rng() * 0.6 + 0.4) * (rng() < 0.5 ? -1 : 1) * irr) / Math.pow(k, 0.9), rng() * TAU]);
+  const cuts = [];
+  for (let i = 0; i < ncut; i++) cuts.push([rng() * TAU, lerp(0.84, 0.95, rng())]);
+  const raw = (th) => { let r = 1; for (const [k, a, ph] of harm) r += a * Math.cos(k * th + ph); for (const [phi, c] of cuts) { const cc = Math.cos(th - phi); if (cc > 0.05) r = Math.min(r, c / cc); } return r; };
+  let mx = 0; for (let i = 0; i < 360; i++) mx = Math.max(mx, raw((i / 360) * TAU));
+  return (th) => (R0 * raw(th)) / mx;
+}
+
+// a low dome of facets: concentric rings of jittered vertices over `outline`, zipped into triangles
+function domeMesh(rng, outline, counts, zmax, jit) {
+  const n = counts.length, rings = [];
+  for (let k = 0; k < n; k++) {
+    const last = k === n - 1, ring = [];
+    if (counts[k] === 1) ring.push({ x: 0, y: 0, z: zmax, f: 0, a: 0 });
+    else {
+      const a0 = rng() * TAU, cnt = counts[k];
+      for (let i = 0; i < cnt; i++) {
+        const a = a0 + ((i + (rng() - 0.5) * (last ? 0.45 : 0.6)) / cnt) * TAU;
+        const f = last ? 1 : (k / (n - 1)) * lerp(0.9, 1.08, rng());
+        const r = f * outline(a);
+        ring.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, z: zmax * Math.sqrt(Math.max(0, 1 - f * f)) + (last ? 0 : (rng() - 0.5) * jit), f, a: ((a % TAU) + TAU) % TAU });
+      }
+      ring.sort((p, q) => p.a - q.a);
+    }
+    rings.push(ring);
+  }
+  const tris = [];
+  for (let k = 0; k < n - 1; k++) {
+    const IA = rings[k], OB = rings[k + 1];
+    if (IA.length === 1) { for (let j = 0; j < OB.length; j++) tris.push([IA[0], OB[j], OB[(j + 1) % OB.length]]); continue; }
+    const base = IA[0].a, step = TAU / OB.length;
+    const rel = (p) => { let d = (((p.a - base) % TAU) + TAU) % TAU; if (d >= TAU - step * 0.5) d -= TAU; return d; };
+    const Bs = OB.map((p) => [rel(p), p]).sort((u, v) => u[0] - v[0]);
+    const UA = IA.map((p) => (((p.a - base) % TAU) + TAU) % TAU); UA.push(TAU);
+    const UB = Bs.map((u) => u[0]); UB.push(UB[0] + TAU);
+    const gA = (i) => IA[i % IA.length], gB = (j) => Bs[j % Bs.length][1];
+    let i = 0, j = 0;
+    while (i < IA.length || j < Bs.length) {
+      if (j >= Bs.length || (i < IA.length && UA[i + 1] <= UB[j + 1])) { tris.push([gA(i), gA(i + 1), gB(j)]); i++; }
+      else { tris.push([gA(i), gB(j + 1), gB(j)]); j++; }
+    }
+  }
+  return { rings, tris };
+}
+
+// darkens the relief all along the inside of a shape's edge (a rounded rim on a large flat-topped mass)
+function reliefRim(P, sh, a, blur) {
+  const R = P.R, k = P.k() * P.rs;
+  R.save(); R.clip(sh.p, sh.rule);
+  shadowOnly(R, P.mR(), `rgba(0,0,0,${a})`, blur * k, 0, 0, (c) => c.fill(sh.inv, 'evenodd'));
+  R.restore();
+}
+
+// a glowing line whose width tapers from w0 to w1 along the polyline
+function taper(P, pts, col, w0, w1, o = {}) {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const t = i / Math.max(1, pts.length - 2);
+    P.eline(line([pts[i], pts[i + 1]]), col, lerp(w0, w1, t), { core: o.core ?? 0.7, cw: o.cw, h: o.h, a: o.a });
+  }
+}
+
+// ===== sector 6 boss "La Comète": the nucleus of the comet Hespéra (faceted ice and dark rock; cyan, white, deep blue)
+
+const ICE = { deep: [22, 46, 98], mid: [70, 134, 196], pale: [186, 224, 248], white: [236, 247, 255], rock: [70, 70, 84], rockD: [34, 35, 46], glow: [40, 214, 255], core: [200, 250, 255] };
+
+def('boss6_noyau', 150, 150, (P) => {
+  const { A, E, R } = P, rng = P.rng, N = P.noise;
+  const base = craggy(rng, 72.8, 0.12, 3);
+  const dips = [];
+  for (let i = 0; i < 5; i++) dips.push([rad(i * 72 + 20) + (rng() - 0.5) * 0.6, lerp(0.06, 0.12, rng()), lerp(0.1, 0.2, rng())]);
+  const out = (th) => { let r = base(th); for (const [a, d, w] of dips) { const dd = Math.atan2(Math.sin(th - a), Math.cos(th - a)); r *= 1 - d * Math.exp(-(dd * dd) / (w * w)); } return r; };
+  const ZM = 46;
+  const { rings, tris } = domeMesh(rng, out, [1, 7, 12, 18, 24, 31, 40], ZM, 7);
+  const rim = rings[rings.length - 1];
+  const sil = poly(rim.map((p) => [p.x, p.y]));
+  P.ao(sil, 0.5, 2, 0.8);
+  A.fillStyle = css(ICE.deep); A.fill(sil.p);
+  R.fillStyle = gray(0.32); R.fill(sil.p);
+  // ---- the heart: a geode of glowing crystals under clear ice
+  const cav = smoothShape(Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * TAU, r = 23 + (rng() - 0.5) * 5; return [Math.cos(a) * r, Math.sin(a) * r - 1]; }), 1);
+  A.fillStyle = css([8, 22, 52]); A.fill(cav.p);
+  const hg = E.createRadialGradient(0, -1, 0, 0, -1, 30);
+  hg.addColorStop(0, css(mix(ICE.glow, WHITE, 0.6))); hg.addColorStop(0.25, css(ICE.glow, 0.75)); hg.addColorStop(0.6, css(ICE.glow, 0.32)); hg.addColorStop(1, css(ICE.glow, 0));
+  E.fillStyle = hg; E.beginPath(); E.arc(0, -1, 30, 0, TAU); E.fill();
+  for (let i = 0; i < 8; i++) {
+    const a = rad(-100 + i * 45) + (rng() - 0.5) * 0.35, l = lerp(12, 19, rng());
+    crystal(P, Math.cos(a) * 2.5, -1 + Math.sin(a) * 2.5, a + Math.PI / 2, l, l * lerp(0.22, 0.3, rng()), mix(ICE.glow, [160, 236, 255], rng() * 0.6));
+  }
+  for (let i = 0; i < 5; i++) {
+    const a = rad(-70 + i * 72) + (rng() - 0.5) * 0.4, l = lerp(7, 10, rng());
+    crystal(P, Math.cos(a) * 8, -1 + Math.sin(a) * 8, a + Math.PI / 2 + (rng() - 0.5) * 0.6, l, l * 0.3, [140, 230, 255]);
+  }
+  // ---- the facets: clear ice over the heart, blue-white ice, dark crusted rock
+  const rockAt = (x, y, f) => f > 0.42 && N.fbm(x * 0.032 + 4, y * 0.032 - 2, 3) > 0.05;
+  const seen = new Set();
+  const edgesLater = [];
+  for (const t of tris) {
+    const [a, b, c] = t;
+    const cx = (a.x + b.x + c.x) / 3, cy = (a.y + b.y + c.y) / 3, f = (a.f + b.f + c.f) / 3;
+    const L = facetLight([a.x, a.y, a.z], [b.x, b.y, b.z], [c.x, c.y, c.z]);
+    const sh = poly([[a.x, a.y], [b.x, b.y], [c.x, c.y]]);
+    const rock = rockAt(cx, cy, f);
+    const clear = smooth(0.42, 0.18, f);
+    const tone = N.n2(cx * 0.09 + 7, cy * 0.09) * 0.5;
+    let col, al = 1;
+    if (rock) {
+      col = mix(ICE.rockD, ICE.rock, clamp(0.08 + L.d * 1.05 + tone * 0.3));
+      col = mix(col, [118, 100, 90], clamp(tone + 0.25) * 0.3);
+    } else {
+      col = mix(ICE.deep, ICE.pale, clamp(0.06 + L.d * 1.08 + tone * 0.25));
+      col = mix(col, WHITE, Math.pow(L.s, 16) * 0.8);
+      col = mix(col, [150, 232, 255], clear * 0.5);
+      al = lerp(1, 0.34, clear);
+    }
+    A.save(); A.globalAlpha = al; A.fillStyle = css(col); A.strokeStyle = css(col); A.lineWidth = 0.3; A.lineJoin = 'round'; A.fill(sh.p); if (al > 0.9) A.stroke(sh.p); A.restore();
+    if (clear > 0.02) {
+      // a glint along the lit edge of each clear facet
+      A.save(); A.clip(sh.p); A.globalAlpha = clear * 0.5;
+      const g = A.createLinearGradient(cx + L3[0] * 6, cy + L3[1] * 6, cx, cy);
+      g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      A.fillStyle = g; A.fill(sh.p); A.restore();
+    }
+    const z = (a.z + b.z + c.z) / 3 / (ZM + 4);
+    R.fillStyle = gray(0.3 + z * 0.52 + (rock ? 0.05 : 0)); R.strokeStyle = R.fillStyle; R.lineWidth = 0.3; R.fill(sh.p); R.stroke(sh.p);
+    if (rock) { E.fillStyle = '#000'; E.fill(sh.p); }
+    else if (clear < 0.98) {
+      E.save(); E.globalCompositeOperation = 'lighter';
+      E.fillStyle = css(ICE.glow, (0.03 + 0.12 * smooth(0.7, 0.3, f)) * (0.3 + 0.7 * L.d)); E.fill(sh.p);
+      E.restore();
+    }
+    for (const [p, q] of [[a, b], [b, c], [c, a]]) {
+      const key = p.x < q.x || (p.x === q.x && p.y < q.y) ? `${p.x},${p.y},${q.x},${q.y}` : `${q.x},${q.y},${p.x},${p.y}`;
+      if (seen.has(key)) continue; seen.add(key);
+      edgesLater.push([p, q, rock, clear]);
+    }
+    if (rock) {
+      for (let i = 0; i < 8; i++) {
+        const u = rng(), v = rng() * (1 - u), x = a.x + (b.x - a.x) * u + (c.x - a.x) * v, y = a.y + (b.y - a.y) * u + (c.y - a.y) * v;
+        const frost = rng() < 0.5;
+        A.fillStyle = frost ? 'rgba(210,230,250,0.45)' : 'rgba(0,0,0,0.35)'; A.beginPath(); A.arc(x, y, lerp(0.25, 0.7, rng()), 0, TAU); A.fill();
+      }
+    }
+  }
+  // crisp facet edges: bright on ice, dark on the crust; over the heart they also cut the glow
+  A.save(); A.lineCap = 'round';
+  for (const [p, q, rock, clear] of edgesLater) {
+    A.strokeStyle = rock ? 'rgba(8,8,16,0.28)' : `rgba(236,250,255,${0.12 + 0.4 * clear})`; A.lineWidth = rock ? 0.4 : 0.3;
+    A.beginPath(); A.moveTo(p.x, p.y); A.lineTo(q.x, q.y); A.stroke();
+    if (clear > 0.05) { E.save(); E.strokeStyle = `rgba(0,0,0,${0.4 * clear})`; E.lineWidth = 0.45; E.beginPath(); E.moveTo(p.x, p.y); E.lineTo(q.x, q.y); E.stroke(); E.restore(); }
+  }
+  A.restore();
+  // ---- glowing cracks from the heart, along facet edges
+  const adj = new Map();
+  for (const t of tris) for (let i = 0; i < 3; i++) { const p = t[i], q = t[(i + 1) % 3]; if (!adj.has(p)) adj.set(p, new Set()); if (!adj.has(q)) adj.set(q, new Set()); adj.get(p).add(q); adj.get(q).add(p); }
+  const starts = rings[2];
+  for (let s = 0; s < starts.length; s += 2) {
+    let v = starts[s];
+    const path = [[v.x * 0.75, v.y * 0.75], [v.x, v.y]];
+    const lim = s % 4 ? 0.97 : 0.8;
+    for (let step = 0; step < 7 && v.f < lim; step++) {
+      const nb = [...adj.get(v)].filter((u) => u.f > v.f + 0.04).sort((u, w) => w.f - u.f);
+      if (!nb.length) break;
+      const nx = nb[Math.min(nb.length - 1, rng() < 0.55 ? 0 : 1)];
+      path.push([(v.x + nx.x) / 2 + (rng() - 0.5) * 2.2, (v.y + nx.y) / 2 + (rng() - 0.5) * 2.2], [nx.x, nx.y]); v = nx;
+    }
+    E.save(); E.globalCompositeOperation = 'lighter'; E.strokeStyle = css(ICE.glow, 0.22); E.lineWidth = 4.5; E.lineCap = 'round'; E.lineJoin = 'round'; E.stroke(line(path).p); E.restore();
+    taper(P, path, ICE.glow, 1.6, 0.45, { core: 0.75, h: 0.22 });
+    if (path.length > 5) {
+      const p0 = path[4], a = Math.atan2(p0[1], p0[0]) + (rng() < 0.5 ? -0.8 : 0.8);
+      taper(P, [p0, [p0[0] + Math.cos(a) * 5, p0[1] + Math.sin(a) * 5], [p0[0] + Math.cos(a + 0.35) * 10, p0[1] + Math.sin(a + 0.35) * 10]], ICE.glow, 0.8, 0.3, { core: 0.6, h: 0.26 });
+    }
+  }
+  // ---- frost rim
+  P.inner(sil, 'rgba(228,248,255,0.85)', 3.4);
+  P.rim(sil, 0.75, 0.4, 0.7);
+  reliefRim(P, sil, 0.6, 4.5);
+  E.save(); E.clip(sil.p); E.globalCompositeOperation = 'lighter';
+  shadowOnly(E, P.m, css(ICE.glow, 0.3), 2.4 * P.k(), 0, 0, (c) => c.fill(sil.inv, 'evenodd'));
+  E.restore();
+  // frost needles on the outline
+  for (let i = 0; i < rim.length; i++) {
+    if (rng() < 0.45) continue;
+    const p = rim[i], a = Math.atan2(p.y, p.x) + (rng() - 0.5) * 0.5, l = lerp(1.6, 3.2, rng());
+    const nd = poly([[p.x + Math.cos(a + 1.57) * 0.7, p.y + Math.sin(a + 1.57) * 0.7], [p.x + Math.cos(a) * l * 0.6, p.y + Math.sin(a) * l * 0.6], [p.x - Math.cos(a + 1.57) * 0.7, p.y - Math.sin(a + 1.57) * 0.7], [p.x - Math.cos(a) * l, p.y - Math.sin(a) * l]]);
+    A.fillStyle = 'rgba(240,252,255,0.9)'; A.fill(nd.p); R.fillStyle = gray(0.5); R.fill(nd.p);
+  }
+  for (let i = 0; i < 11; i++) {
+    const th = rad(150 + (i - 5) * 14) + (rng() - 0.5) * 0.15, r = out(th) * lerp(0.84, 0.94, rng());
+    sparkle(P, Math.cos(th) * r, Math.sin(th) * r, lerp(1.1, 2.4, rng()), 0.85);
+  }
+  // outgassing vents on the crust
+  for (const th of [rad(28), rad(118), rad(232), rad(305)]) {
+    const r = out(th) * 0.66, x = Math.cos(th) * r, y = Math.sin(th) * r;
+    A.fillStyle = 'rgba(0,0,0,0.55)'; A.beginPath(); A.arc(x + 0.3, y + 0.4, 1.6, 0, TAU); A.fill();
+    dot(P, x, y, 2.6, [170, 240, 255], 0.9);
+  }
+  // the heart's core, seen through the ice
+  dot(P, 0, -1, 3.6, [235, 255, 255]);
+  sparkle(P, 0, -1, 6.5, 0.9);
+});
+
+def('boss6_eclat', 40, 80, (P) => {
+  const { A, E, R } = P;
+  // a crystal spike: facets between ridge lines, the broken base at the top, the tip at the bottom (+y)
+  const tip = [0.4, 39.4];
+  const edgeR = [[1.5, -37.6], [5, -35.2], [8.4, -37.8], [11.6, -32.6], [14.6, -20], [14.9, -9], [12.2, 7], [6.4, 25]];
+  const edgeL = [[-2.6, -34.6], [-7.4, -37.4], [-12.6, -29.6], [-15, -15], [-13.4, 1], [-7.6, 21.5]];
+  const ridgeC = [[0.6, -35], [2.4, -10], [1.6, 12]];
+  const ridgeR = [[10.2, -32.4], [9.6, -6], [6.6, 14]];
+  const ridgeL = [[-11.4, -29], [-8.6, -4], [-5.4, 13]];
+  const facets = [
+    [...edgeR.slice(3), tip, ...ridgeR.slice().reverse()],
+    [edgeR[0], edgeR[1], edgeR[2], edgeR[3], ...ridgeR, tip, ...ridgeC.slice().reverse()],
+    [...ridgeC, tip, ...ridgeL.slice().reverse(), edgeL[0]],
+    [...ridgeL, tip, ...edgeL.slice(2).reverse(), edgeL[1], edgeL[0]],
+  ];
+  const outline = poly([...edgeR, tip, ...edgeL.slice().reverse()]);
+  P.ao(outline, 0.45, 1.6, 0.7);
+  // the light inside the crystal, strongest toward the tip
+  const ge = E.createLinearGradient(0, -38, 0, 40);
+  ge.addColorStop(0, css(ICE.glow, 0.12)); ge.addColorStop(0.5, css(ICE.glow, 0.22)); ge.addColorStop(0.82, css(ICE.glow, 0.55)); ge.addColorStop(1, css(mix(ICE.glow, WHITE, 0.6)));
+  E.fillStyle = ge; E.fill(outline.p);
+  const lit = [0.22, 0.45, 0.98, 0.7];
+  facets.forEach((pts, i) => {
+    const sh = poly(pts), l = lit[i];
+    const g = A.createLinearGradient(0, -38, 0, 40);
+    const c0 = mix(ICE.deep, ICE.pale, l), c1 = mix(mix(ICE.mid, ICE.pale, l), WHITE, 0.35);
+    g.addColorStop(0, css(mix(c0, WHITE, 0.2), 0.9)); g.addColorStop(0.45, css(c0, 0.84)); g.addColorStop(1, css(c1, 0.94));
+    A.fillStyle = g; A.fill(sh.p);
+    R.fillStyle = gray(0.5 + l * 0.25); R.fill(sh.p);
+    E.save(); E.globalCompositeOperation = 'lighter'; E.fillStyle = css(ICE.glow, 0.1 * l); E.fill(sh.p); E.restore();
+    P.inner(sh, `rgba(255,255,255,${0.12 + 0.25 * l})`, 1.4);
+  });
+  // refraction streaks inside
+  P.save(); P.clip(outline);
+  for (const [x0, y0, x1, y1, a] of [[-7, -20, -3, 18, 0.45], [6, -24, 4, 10, 0.3], [-10, -8, -6, 6, 0.35], [11, -14, 8.5, 2, 0.25]]) {
+    A.save(); A.strokeStyle = `rgba(240,252,255,${a})`; A.lineWidth = 0.55; A.lineCap = 'round'; A.beginPath(); A.moveTo(x0, y0); A.lineTo(x1, y1); A.stroke(); A.restore();
+  }
+  P.restore();
+  // glowing ridges and edges
+  P.eline(line([...ridgeC, tip]), [170, 245, 255], 1.1, { core: 0.85, h: 0.85 });
+  P.eline(line([...ridgeR, tip]), ICE.glow, 0.45, { core: 0.45, h: 0.7 });
+  P.eline(line([...ridgeL, tip]), ICE.glow, 0.55, { core: 0.6, h: 0.72 });
+  P.save(); P.clip(outline);
+  P.eline(line([...edgeR.slice(3), tip, ...edgeL.slice(2).reverse()]), ICE.glow, 1.1, { core: 0.5 });
+  P.restore();
+  P.rim(outline, 0.75, 0.3, 0.5);
+  // the broken base: frosted, white, rough
+  const brk = poly([[-7.4, -37.4], [-2.6, -34.6], [0.6, -35], [1.5, -37.6], [5, -35.2], [8.4, -37.8], [11.6, -32.6], [10.2, -32.4], [6, -31.4], [2, -32.2], [-3, -31.2], [-8, -32.6], [-12.6, -29.6]]);
+  P.plate(brk, [214, 236, 250], { m: 'white', h: 0.62, bev: 0.6, ao: 0.2, hi: 0.6, lo: 0.25 });
+  for (const [x, y, r] of [[-5, -34.2, 1.4], [3, -34.6, 1.6], [8.5, -34.4, 1.1], [-9.5, -32, 1.0]]) sparkle(P, x, y, r, 0.8);
+  // the white-hot tip
+  dot(P, tip[0], tip[1] - 2.4, 2.8, [230, 255, 255]);
+  sparkle(P, tip[0], tip[1] - 2.6, 4.0, 0.9);
+});
+// ===== sector 7 boss "Le Titan": a furnace war-machine of the foundries of Vulcain (black iron, copper, molten orange)
+// The hammer arms attach to the shoulder sockets at (±78, −10) from the torso centre.
+
+const IRON = { k: [27, 24, 24], d: [42, 37, 36], base: [62, 55, 52], l: [92, 83, 78], rust: [112, 60, 34] };
+const COPPER = [178, 104, 58], BRASS = [192, 152, 78];
+const MOLT = { red: [255, 42, 8], orange: [255, 106, 16], amber: [255, 166, 54], white: [255, 242, 214] };
+
+const iron = (P, sh, c, o = {}) => P.plate(sh, c, { m: 'gun', hi: 0.38, lo: 0.45, ...o });
+// a seam that glows dull red with heat
+function heatSeam(P, sh, w = 0.5, col = MOLT.red) {
+  P.seam(sh, { w: w * 1.2, a: 0.6 });
+  P.eline(sh, shade(col, 0.8), w * 0.6, { core: 0.25, h: 0.3 });
+}
+// molten glow filling a cavity: white core, amber, orange, red rim (elliptic when sy < 1), brighter blobs
+function molten(P, sh, cx, cy, r, o = {}) {
+  const { A, E, R } = P, sy = o.sy || 1;
+  const fill = (ctx, g) => { ctx.save(); ctx.clip(sh.p, sh.rule); ctx.translate(cx, cy); ctx.scale(1, sy); ctx.fillStyle = g; ctx.fillRect(-r * 3, -r * 3 / sy, r * 6, (r * 6) / sy); ctx.restore(); };
+  const g = E.createRadialGradient(0, 0, 0, 0, 0, r);
+  g.addColorStop(0, css(MOLT.white)); g.addColorStop(0.16, css(mix(MOLT.amber, WHITE, 0.45))); g.addColorStop(0.45, css(MOLT.amber)); g.addColorStop(0.72, css(MOLT.orange)); g.addColorStop(1, css(shade(MOLT.red, 0.7)));
+  fill(E, g);
+  const ga = A.createRadialGradient(0, 0, 0, 0, 0, r);
+  ga.addColorStop(0, css([255, 236, 200])); ga.addColorStop(0.5, css([255, 150, 60])); ga.addColorStop(1, css([150, 40, 12]));
+  fill(A, ga);
+  R.fillStyle = gray(o.h ?? 0.22); R.fill(sh.p, sh.rule);
+  hotspots(P, cx, cy, r * 0.8, o.spots ?? 5);
+}
+// a round chimney stack seen from above, ember glow inside
+function chimney(P, x, y, r) {
+  iron(P, circ(x, y, r), IRON.base, { h: 0.75, bev: r * 0.25, gloss: 0.12 });
+  P.plate(ring(x, y, r * 0.66, r * 0.86), COPPER, { m: 'gold', h: 0.82, bev: 0.7, ao: 0.3, hi: 0.5 });
+  boltRing(P, x, y, r * 0.93, 12, 0.42);
+  const inside = circ(x, y, r * 0.66);
+  P.recess(inside, IRON.k, { h: 0.25, lo: 0.85, rw: 1 });
+  molten(P, circ(x, y, r * 0.55), x, y + r * 0.05, r * 0.6, { spots: 3, h: 0.2 });
+  P.save(); P.clip(inside);
+  for (let i = -2; i <= 2; i++) iron(P, rrect(x + i * r * 0.26 - 0.55, y - r, 1.1, r * 2, 0.3), IRON.d, { h: 0.45, bev: 0.3, ao: 0.55, hi: 0.25 });
+  P.restore();
+  P.inner(inside, 'rgba(0,0,0,0.55)', 1.6);
+}
+
+def('boss7_corps', 200, 150, (P) => {
+  const { A, E, R } = P, rng = P.rng;
+  const sil = sym([[0, -73], [36, -73, 4], [50, -69, 4], [71, -67, 5], [81, -56, 4], [84, -37, 3], [96, -28, 5], [99.4, -10, 5], [96, 8, 5], [84, 18, 4], [68, 22, 3], [64, 42, 4], [56, 60, 4], [41, 72.5, 4], [0, 74]]);
+  iron(P, sil, IRON.k, { h: 0.34, bev: 3, edge: 0.16, hi: 0.3 });
+  // ---- back: intake grilles between the chimneys
+  const back = sym([[0, -72], [36, -72, 3], [48, -67, 3], [47, -48, 3], [0, -46]]);
+  iron(P, back, IRON.d, { h: 0.5, bev: 1.6 });
+  P.vent(-30, -69, 60, 7, 12, { dir: 'v', glow: shade(MOLT.orange, 0.55) });
+  P.sym(() => { P.vent(18, -59, 22, 8, 6, { dir: 'v' }); P.rivets([[3, -61], [44, -64], [44, -51], [4, -50]], 0.5); });
+  // ---- chimneys on the top corners
+  P.sym(() => {
+    iron(P, poly([[46, -70, 3], [72, -67, 4], [80, -56, 4], [78, -44, 3], [50, -44, 3]]), IRON.base, { h: 0.55, bev: 1.8 });
+    P.hazard(poly([[47, -48, 1], [77, -47, 1], [76, -44, 1], [49, -44, 1]]), { sw: 1.5, h: 0.6 });
+    chimney(P, 62.5, -57, 10.5);
+  });
+  // ---- torso plates
+  P.sym(() => {
+    const pec = poly([[19, -46, 3], [62, -43, 4], [66, -20, 3], [64, 14, 3], [44, 16, 3], [21, 10, 3]]);
+    iron(P, pec, IRON.base, { h: 0.62, bev: 2, edge: 0.3, gloss: 0.08 });
+    iron(P, poly([[24, -41, 2], [58, -38.5, 2], [60, -20, 2], [26, -19, 2]]), IRON.l, { h: 0.68, bev: 1.2 });
+    iron(P, poly([[26, -15, 2], [60, -16, 2], [59, 10, 2], [44, 12, 2], [27, 7, 2]]), IRON.l, { h: 0.68, bev: 1.2 });
+    heatSeam(P, line([[24, -17], [61, -18]]), 0.7);
+    heatSeam(P, line([[44, 13], [63, 12]]), 0.6);
+    P.rivets([[27, -38.6], [55, -36.8], [28, -22], [57, -22.4], [29, -12.6], [57, -13.4], [29, 4.4], [43, 9.2]], 0.55);
+    P.vent(30, -34, 9, 12, 5, { glow: shade(MOLT.red, 0.6) });
+    P.vent(42, -34, 9, 12, 5, { glow: shade(MOLT.red, 0.6) });
+    // copper pipe from the chimney down to the furnace
+    pipe(P, new Shape().M(53, -46).L(67, -40).L(68, -22).Q(68, 12, 50, 20).L(44, 24), 3.2, COPPER, { h: 0.78 });
+    for (const [x, y] of [[67.5, -31], [66.6, 0]]) P.plate(rrect(x - 2.6, y - 1.2, 5.2, 2.4, 0.6), BRASS, { m: 'gold', h: 0.84, bev: 0.4, ao: 0.4 });
+    // pressure gauge
+    P.plate(circ(34, 0, 5.2), BRASS, { m: 'gold', h: 0.8, bev: 1, gloss: 0.3 });
+    P.recess(circ(34, 0, 3.8), [230, 220, 196], { h: 0.6, lo: 0.4, m: 'flat' });
+    P.eline(line([[34, 0], [36.4, -2.2]]), MOLT.red, 0.45, { core: 0.3 });
+    P.plate(circ(34, 0, 0.8), IRON.d, { m: 'gun', h: 0.85, bev: 0.3, ao: 0.2 });
+  });
+  // ---- the boiler in the middle of the chest
+  const boil = sym([[0, -50], [15, -49, 4], [19, -38, 4], [19, 2, 4], [14, 9, 3], [0, 10]]);
+  iron(P, boil, IRON.base, { h: 0.74, bev: 3, edge: 0.4, gloss: 0.14 });
+  bands(P, boil, [-38, -24, -10], { w: 0.6, a: 0.6 });
+  for (const y of [-38, -24, -10]) P.sym(() => P.rivets([[4, y], [10, y], [16, y]], 0.5));
+  P.recess(rrect(-9, -47, 18, 6, 2), IRON.k, { h: 0.5, lo: 0.8 });
+  P.glow(rrect(-7.5, -45.6, 15, 3.2, 1.4), MOLT.orange, { core: 0.6, h: 0.5 });
+  P.plate(rrect(-4, -33, 8, 17, 2), COPPER, { m: 'gold', h: 0.82, bev: 0.8, ao: 0.4, gloss: 0.2 });
+  for (const y of [-29, -24, -19]) P.seam(line([[-4, y], [4, y]]), { w: 0.45, a: 0.55, hi: 0.3 });
+  // the brow and the two burning eyes of the Titan, above the furnace mouth
+  const brow = sym([[0, -11], [17, -12, 2], [18.6, -6, 2], [16, 6, 2], [6, 7.5, 1], [0, 3.6]]);
+  iron(P, brow, IRON.d, { h: 0.8, bev: 1.4, gloss: 0.1 });
+  P.sym(() => {
+    const slit = poly([[3.4, -2.6, 0.6], [15.6, -5.6, 0.8], [14.6, 0.6, 0.8], [5.4, 2.6, 0.6]]);
+    P.recess(slit, IRON.k, { h: 0.5, lo: 0.9 });
+    const eyeG = poly([[4.6, -1.8, 0.5], [14.6, -4.4, 0.6], [13.8, -0.2, 0.6], [6.0, 1.6, 0.5]]);
+    P.glow(eyeG, MOLT.amber, { core: 0.85, cb: 1.6, h: 0.52 });
+    P.seam(line([[1.4, -9.6], [16.8, -10.4]]), { w: 0.5, a: 0.5 });
+  });
+  // ---- shoulders and arm sockets
+  P.sym(() => {
+    const sh = poly([[62, -40, 3], [82, -38, 4], [96, -28, 5], [99.4, -10, 5], [96, 8, 5], [84, 18, 4], [64, 18, 3], [60, -10, 3]]);
+    iron(P, sh, IRON.d, { h: 0.6, bev: 2.4, gloss: 0.08 });
+    P.hazard(poly([[84, -36, 2], [95, -27, 2], [92, -24, 1], [82, -32, 1]]), { sw: 1.4, h: 0.66 });
+    P.hazard(poly([[85, 15, 1], [95, 7, 2], [92, 4, 1], [83, 11, 1]]), { sw: 1.4, h: 0.66 });
+    iron(P, circ(78, -10, 17.2), IRON.base, { h: 0.7, bev: 2.6, gloss: 0.15 });
+    P.plate(ring(78, -10, 11.2, 14.6), COPPER, { m: 'gold', h: 0.8, bev: 1, ao: 0.4 });
+    boltRing(P, 78, -10, 16, 16, 0.5);
+    P.recess(circ(78, -10, 11.2), IRON.k, { h: 0.38, lo: 0.85 });
+    P.glow(ring(78, -10, 9.0, 10.3), MOLT.orange, { core: 0.55, h: 0.4 });
+    iron(P, circ(78, -10, 8.2), IRON.l, { h: 0.72, bev: 1.4 });
+    boltRing(P, 78, -10, 5.6, 6, 0.5, 0.3);
+    P.lamp(66.5, -32, 1.2, MOLT.red);
+  });
+  // ---- the furnace mouth
+  const frame = sym([[0, 11], [41, 12, 4], [48, 20, 4], [47, 50, 4], [40, 64, 4], [0, 66]]);
+  iron(P, frame, IRON.base, { h: 0.66, bev: 2.4, edge: 0.3, gloss: 0.1 });
+  const mouth = sym([[0, 18], [33, 18.5, 3], [39, 24, 3], [38, 47, 3], [32, 58, 3], [0, 59.5]]);
+  P.recess(mouth, IRON.k, { h: 0.2, lo: 0.9, rw: 1.4 });
+  const fire = sym([[0, 20], [31.5, 20.5, 2.6], [36.6, 25, 2.6], [36, 46.5, 2.6], [30.6, 56.6, 2.6], [0, 58]]);
+  molten(P, fire, 0, 42, 40, { sy: 0.7, spots: 8, h: 0.18 });
+  P.save(); P.clip(mouth);
+  for (let i = -3; i <= 3; i++) {
+    const x = i * 9.4;
+    iron(P, rrect(x - 1.9, 14, 3.8, 50, 1), IRON.d, { h: 0.5, bev: 0.8, ao: 0.6, hi: 0.3 });
+    P.eline(line([[x + 1.9, 22], [x + 1.9, 56]]), MOLT.amber, 0.5, { core: 0.6, a: true });
+  }
+  iron(P, rrect(-40, 35, 80, 3.8, 1), IRON.d, { h: 0.52, bev: 0.8, ao: 0.6, hi: 0.3 });
+  P.eline(line([[-38, 38.8], [38, 38.8]]), MOLT.amber, 0.5, { core: 0.6 });
+  P.restore();
+  P.inner(mouth, 'rgba(60,8,0,0.6)', 2.4);
+  // heat on the frame around the mouth
+  E.save(); E.globalCompositeOperation = 'lighter'; E.clip(frame.p);
+  shadowOnly(E, P.m, css(MOLT.red, 0.85), 4 * P.k(), 0, 0, (c) => c.fill(mouth.p));
+  E.restore();
+  P.rivets([[-43, 16], [43, 16], [-44, 30], [44, 30], [-43.6, 46], [43.6, 46], [-37, 60], [37, 60]], 0.6);
+  // the jaw: hazard-striped lower lip with teeth
+  const jaw = sym([[0, 59], [32, 58.5, 2], [40, 64, 3], [41, 72.5, 3], [0, 74]]);
+  iron(P, jaw, IRON.d, { h: 0.7, bev: 1.6 });
+  P.hazard(sym([[0, 66], [34, 65.6, 1], [37.6, 70.4, 1], [0, 71.4]]), { sw: 2.2, h: 0.72 });
+  for (let i = -3; i <= 3; i++) iron(P, poly([[i * 9.4 - 3, 58.5], [i * 9.4 + 3, 58.5], [i * 9.4, 63.4]], 0.3), IRON.l, { m: 'steel', h: 0.8, bev: 0.5, ao: 0.5 });
+  // ---- lower flanks
+  P.sym(() => {
+    iron(P, poly([[48, 20, 2], [64, 22, 3], [62, 42, 3], [55, 58, 3], [44, 60, 2], [48, 44, 2]]), IRON.base, { h: 0.6, bev: 1.6 });
+    P.vent(52, 27, 7, 14, 5, { glow: shade(MOLT.orange, 0.5) });
+    heatSeam(P, line([[49, 45], [60, 44]]), 0.6);
+    P.lamp(53, 51, 1.1, MOLT.red);
+  });
+  // the whole machine runs hot: a dull red glow inside its edges
+  E.save(); E.clip(sil.p); E.globalCompositeOperation = 'lighter';
+  shadowOnly(E, P.m, css(MOLT.red, 0.42), 3.2 * P.k(), 0, 0, (c) => c.fill(sil.inv, 'evenodd'));
+  E.restore();
+  // embers on the hot parts
+  for (let i = 0; i < 14; i++) {
+    const x = (rng() - 0.5) * 90, y = lerp(16, 60, rng());
+    if (Math.abs(x) > 40) continue;
+    dot(P, x, y, lerp(0.5, 1.1, rng()), MOLT.amber, 0.9);
+  }
+});
+
+def('boss7_marteau', 70, 140, (P) => {
+  const { A, E, R } = P;
+  const py = -58.8;        // the shoulder: pivot [0.5, 0.08]
+  // ---- the arm: an iron beam between two hydraulic rams
+  const beam = sym([[0, -54], [11, -52, 3], [13.5, -30, 3], [12.5, 14, 3], [9, 22, 2], [0, 23]]);
+  iron(P, beam, IRON.d, { h: 0.55, bev: 2.2 });
+  P.sym(() => {
+    const ram = (x0, y0, x1, y1, w) => {
+      const mx = lerp(x0, x1, 0.55), my = lerp(y0, y1, 0.55);
+      pipe(P, line([[x0, y0], [mx, my]]), w, IRON.base, { cap: 'butt', h: 0.7 });
+      for (const t of [0.15, 0.4]) { const x = lerp(x0, mx, t), y = lerp(y0, my, t); P.plate(rrect(x - w * 0.62, y - 0.9, w * 1.24, 1.8, 0.4), COPPER, { m: 'gold', h: 0.8, bev: 0.3, ao: 0.4 }); }
+      pipe(P, line([[mx, my], [x1, y1]]), w * 0.55, [206, 200, 192], { h: 0.76 });
+      P.plate(circ(x0, y0, w * 0.64), IRON.l, { m: 'gun', h: 0.78, bev: w * 0.3 });
+      P.plate(circ(x1, y1, w * 0.52), BRASS, { m: 'gold', h: 0.8, bev: w * 0.3 });
+    };
+    ram(16.5, -44, 18.5, 20, 4.6);
+    iron(P, poly([[5, -46, 1.4], [11, -44, 1.4], [12, -6, 1.4], [5.5, -6, 1.4]]), IRON.base, { h: 0.64, bev: 1 });
+    P.vent(6.6, -40, 4, 14, 6, { glow: shade(MOLT.orange, 0.5) });
+    P.rivets([[6.6, -44.6], [10.4, -43.4], [6.8, -8], [10.8, -8]], 0.45);
+  });
+  const spine = sym([[0, -50], [4.4, -49, 1.4], [4.6, 12, 1.4], [0, 14]]);
+  iron(P, spine, IRON.l, { h: 0.7, bev: 1.2, gloss: 0.1 });
+  bands(P, spine, [-36, -22, -8], { w: 0.45 });
+  pipe(P, new Shape().M(-2, -46).L(-2, 10), 1.6, COPPER, { h: 0.82 });
+  heatSeam(P, line([[2.4, -30], [2.4, 6]]), 0.55, MOLT.orange);
+  // ---- the collar
+  const col = sym([[0, 18], [20, 18.6, 2], [22, 25, 2], [19, 30, 1.6], [0, 30.5]]);
+  iron(P, col, IRON.base, { h: 0.7, bev: 1.6 });
+  P.hazard(rrect(-20, 21.2, 40, 4.4, 1), { sw: 1.5, h: 0.74 });
+  P.sym(() => P.lamp(18, 27.6, 0.9, MOLT.red));
+  // ---- the hammer head
+  const head = sym([[0, 28.5], [28, 29, 3], [33.6, 34, 3], [34, 60, 2], [31, 66, 2], [0, 66.6]]);
+  iron(P, head, IRON.d, { h: 0.62, bev: 3, edge: 0.3, gloss: 0.1 });
+  // heat creeping up the head from the striking face
+  const hotA = A.createLinearGradient(0, 40, 0, 67);
+  hotA.addColorStop(0, 'rgba(150,40,10,0)'); hotA.addColorStop(0.55, 'rgba(190,60,16,0.45)'); hotA.addColorStop(1, 'rgba(255,190,110,0.85)');
+  A.save(); A.globalCompositeOperation = 'source-atop'; A.fillStyle = hotA; A.fill(head.p); A.restore();
+  P.sym(() => iron(P, poly([[30.6, 31.6, 1], [33.8, 34.4, 1.4], [34, 55, 1], [30.8, 55, 1]]), IRON.l, { m: 'steel', h: 0.7, bev: 0.6, ao: 0.3 }));
+  P.sym(() => {
+    iron(P, poly([[4, 32, 1.4], [27, 32.4, 1.6], [30.6, 36, 1.6], [30.6, 52, 1.4], [4.6, 52, 1.4]]), IRON.base, { h: 0.7, bev: 1.2 });
+    iron(P, rrect(12, 30.4, 5.4, 34, 1.4), IRON.l, { h: 0.78, bev: 0.8, ao: 0.45 });
+    P.rivets([[14.7, 33.6], [14.7, 41], [14.7, 48.4]], 0.6);
+    P.rivets([[7, 35], [27.6, 36], [7, 49], [27.6, 49]], 0.48);
+    heatSeam(P, line([[5, 52.6], [30.6, 52.6]]), 0.7, MOLT.orange);
+    // temper colours on the steel above the hot face: straw, bronze, purple, blue
+    const tg = A.createLinearGradient(0, 44, 0, 55);
+    tg.addColorStop(0, 'rgba(70,90,170,0)'); tg.addColorStop(0.25, 'rgba(80,100,190,0.35)'); tg.addColorStop(0.5, 'rgba(130,70,150,0.35)'); tg.addColorStop(0.75, 'rgba(190,120,60,0.4)'); tg.addColorStop(1, 'rgba(230,190,110,0.45)');
+    A.save(); A.globalCompositeOperation = 'source-atop'; A.fillStyle = tg; A.fillRect(4, 44, 27, 11); A.restore();
+  });
+  iron(P, rrect(-4.2, 30, 8.4, 24, 1.6), IRON.l, { h: 0.8, bev: 1 });
+  P.recess(rrect(-2.4, 34, 4.8, 15, 1.2), IRON.k, { h: 0.5, lo: 0.8 });
+  P.glow(rrect(-1.4, 35, 2.8, 13, 0.8), MOLT.amber, { core: 0.6, h: 0.5 });
+  // the striking face, white-hot
+  const face = sym([[0, 55.6], [33.4, 55.6, 0.6], [33.8, 60, 1.2], [31, 66, 2], [0, 66.6]]);
+  P.plate(face, [120, 70, 50], { m: 'gun', h: 0.66, bev: 1, ao: 0.4, hi: 0.3 });
+  const fe = E.createLinearGradient(0, 55, 0, 66.6);
+  fe.addColorStop(0, css(MOLT.red, 0.8)); fe.addColorStop(0.45, css(MOLT.orange)); fe.addColorStop(0.8, css(mix(MOLT.amber, WHITE, 0.4))); fe.addColorStop(1, css(MOLT.white));
+  E.save(); E.fillStyle = fe; E.fill(face.p); E.restore();
+  const fa = A.createLinearGradient(0, 55, 0, 66.6);
+  fa.addColorStop(0, css([200, 80, 30])); fa.addColorStop(0.6, css([255, 170, 90])); fa.addColorStop(1, css([255, 240, 214]));
+  A.save(); A.fillStyle = fa; A.fill(face.p); A.restore();
+  for (const x of [-24, -12, 0, 12, 24]) P.seam(line([[x, 56], [x + (x > 0 ? 0.8 : -0.8), 66]]), { w: 0.5, a: 0.35, hi: 0.15 });
+  hotspots(P, 0, 62, 20, 6);
+  // ---- the shoulder joint
+  iron(P, circ(0, py, 11.6), IRON.base, { h: 0.74, bev: 2.2, gloss: 0.15 });
+  P.plate(ring(0, py, 7.4, 9.8), COPPER, { m: 'gold', h: 0.84, bev: 0.8 });
+  boltRing(P, 0, py, 10.7, 12, 0.45);
+  P.recess(circ(0, py, 7.4), IRON.k, { h: 0.45 });
+  P.glow(ring(0, py, 5.3, 6.3), MOLT.orange, { core: 0.45, h: 0.5 });
+  iron(P, circ(0, py, 4.6), IRON.l, { h: 0.78, bev: 1 });
+  boltRing(P, 0, py, 3.0, 5, 0.4, 0.4);
+});
+// ===== sector 8 boss "L'Argo": the wreck of the battleship Argo (dead grey metal, ghostly green; bow down)
+// Turret mounts (boss8_tourelle sits on them) at (0, 40) and (±55, −10) from the hull centre.
+
+const DEAD = { k: [28, 33, 33], d: [50, 56, 55], base: [82, 88, 85], l: [116, 121, 115], rust: [110, 86, 62], rustD: [64, 49, 38] };
+const GHOST = [90, 255, 150], GHOSTP = [196, 255, 218];
+const dead = (P, sh, c, o = {}) => P.plate(sh, c, { m: 'gun', hi: 0.3, lo: 0.45, ...o });
+
+// points along a Catmull-Rom curve through pts
+function crSample(pts, n) {
+  const out = [], m = pts.length - 1;
+  for (let i = 0; i <= n; i++) {
+    const u = (i / n) * m, k = Math.min(m - 1, Math.floor(u)), t = u - k, t2 = t * t, t3 = t2 * t;
+    const p0 = pts[Math.max(0, k - 1)], p1 = pts[k], p2 = pts[k + 1], p3 = pts[Math.min(m, k + 2)];
+    const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+    out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+  }
+  return out;
+}
+// a closed ribbon along a curve, its width going from w0 to w1
+function ribbon(pts, w0, w1, n = 24, curve = true) {
+  const s = curve ? crSample(pts, n) : pts, L = [], Rt = [];
+  for (let i = 0; i < s.length; i++) {
+    const a = s[Math.max(0, i - 1)], b = s[Math.min(s.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    const w = lerp(w0, w1, i / (s.length - 1)) / 2, nx = (-dy / l) * w, ny = (dx / l) * w;
+    L.push([s[i][0] + nx, s[i][1] + ny]); Rt.push([s[i][0] - nx, s[i][1] - ny]);
+  }
+  return poly(L.concat(Rt.reverse()));
+}
+
+// ectoplasm: a soft green light with a little albedo (the game only shows light where there is some)
+function ecto(P, x, y, r, a = 1) {
+  const { A, E } = P;
+  const g = E.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, css(GHOSTP, a)); g.addColorStop(0.35, css(GHOST, 0.7 * a)); g.addColorStop(1, css(GHOST, 0));
+  E.save(); E.globalCompositeOperation = 'lighter'; E.fillStyle = g; E.beginPath(); E.arc(x, y, r, 0, TAU); E.fill(); E.restore();
+  const ga = A.createRadialGradient(x, y, 0, x, y, r);
+  ga.addColorStop(0, css([206, 255, 226], 0.75 * a)); ga.addColorStop(0.45, css([120, 230, 170], 0.4 * a)); ga.addColorStop(1, css([80, 200, 140], 0));
+  A.fillStyle = ga; A.beginPath(); A.arc(x, y, r, 0, TAU); A.fill();
+}
+// a tapering wisp of ectoplasm
+function wisp(P, pts, w, a = 1) {
+  const { A, E } = P;
+  const outer = ribbon(pts, w, w * 0.15, 28), inner = ribbon(pts, w * 0.4, w * 0.05, 28);
+  A.fillStyle = css([130, 230, 175], 0.28 * a); A.fill(outer.p);
+  A.fillStyle = css([210, 255, 228], 0.45 * a); A.fill(inner.p);
+  E.save(); E.globalCompositeOperation = 'lighter';
+  E.fillStyle = css(GHOST, 0.45 * a); E.fill(outer.p);
+  E.fillStyle = css(GHOSTP, 0.6 * a); E.fill(inner.p);
+  E.restore();
+}
+// a torn wound in the armour: bent lips, ribs over a dark (or open) inside lit by ectoplasm
+function wound(P, x, y, rx, ry, o = {}) {
+  const { A, E, R } = P, rng = P.rng;
+  const n = o.n ?? 15, pts = [], lip = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU + (rng() - 0.5) * 0.25, r = i % 2 ? lerp(0.62, 0.8, rng()) : lerp(0.88, 1.05, rng());
+    pts.push([x + Math.cos(a) * rx * r, y + Math.sin(a) * ry * r]);
+    const r2 = r + lerp(0.12, 0.3, rng());
+    lip.push([x + Math.cos(a) * rx * r2, y + Math.sin(a) * ry * r2]);
+  }
+  const hole = poly(pts), lips = poly(lip);
+  dead(P, lips, DEAD.l, { h: 0.7, bev: 0.5, ao: 0.4, hi: 0.55 });
+  decal(P, lips, DEAD.rustD, 0.35);
+  if (o.through) {
+    for (const c of [A, R]) { c.save(); c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; c.fill(hole.p); c.restore(); }
+    E.fillStyle = '#000'; E.fill(hole.p);
+  } else {
+    P.recess(hole, [12, 20, 18], { h: 0.14, lo: 0.9, rw: 0.8 });
+    const g = E.createRadialGradient(x, y, 0, x, y, Math.max(rx, ry));
+    g.addColorStop(0, css(GHOSTP, 0.9)); g.addColorStop(0.4, css(GHOST, 0.6)); g.addColorStop(1, css(GHOST, 0.08));
+    E.save(); E.clip(hole.p); E.fillStyle = g; E.fill(hole.p); E.restore();
+    const ga = A.createRadialGradient(x, y, 0, x, y, Math.max(rx, ry));
+    ga.addColorStop(0, 'rgba(160,255,200,0.6)'); ga.addColorStop(1, 'rgba(40,90,70,0)');
+    A.save(); A.clip(hole.p); A.fillStyle = ga; A.fill(hole.p); A.restore();
+  }
+  // exposed ribs, some of them broken off
+  P.save(); P.clip(hole);
+  const ang = o.ang ?? 0, cs = Math.cos(ang), sn = Math.sin(ang), span = Math.max(rx, ry) * 1.3;
+  for (let k = -2; k <= 2; k++) {
+    const off = k * (o.gap ?? 5.4), t0 = rng() < 0.35 ? lerp(-0.2, 0.4, rng()) : -1, t1 = 1;
+    const p = (u, d) => [x + cs * (off + d) + sn * span * u, y + sn * (off + d) - cs * span * u];
+    const rib = poly([p(t0, 0), p(t0, 1.3), p(t1, 1.3), p(t1, 0)]);
+    dead(P, rib, k % 2 ? DEAD.k : DEAD.d, { h: 0.5, bev: 0.4, ao: 0.7, hi: 0.28, lo: 0.3 });
+  }
+  P.restore();
+  P.inner(hole, 'rgba(0,0,0,0.72)', 2.2);
+  // the glow licks the torn edges
+  P.save(); P.clip(lips);
+  P.eline(hole, GHOST, 0.5, { core: 0.4, h: 0.5 });
+  P.restore();
+}
+
+def('boss8_coque', 210, 170, (P) => {
+  const { A, E, R } = P, rng = P.rng;
+  // ---- sponsons (the left one torn off), then the hull with its pointed bow
+  const wingR = poly([[58, -66, 2], [94, -57, 3], [104.4, -42, 3], [103.6, -22, 3], [93, -8, 3], [76, 6, 3], [60, 12, 2]]);
+  dead(P, wingR, DEAD.d, { h: 0.48, bev: 2.2, edge: 0.2, hi: 0.3 });
+  const wingL = poly([[-58, -66, 2], [-84, -59, 2], [-89, -52], [-86, -47], [-95, -41], [-91, -35], [-97, -29], [-90, -22], [-93, -14], [-84, -6], [-74, 4, 2], [-60, 12, 2]]);
+  dead(P, wingL, DEAD.d, { h: 0.48, bev: 2.2, edge: 0.2, hi: 0.3 });
+  const side = [[0, -83], [30, -83.5, 3], [52, -79, 4], [62, -68, 4], [64.5, -40, 4], [64, -8, 4], [60, 18, 4], [50, 42, 4], [34, 64, 3], [16, 79, 2], [0, 85]];
+  const hull = sym(side);
+  dead(P, hull, DEAD.d, { h: 0.46, bev: 2.6, edge: 0.18, hi: 0.32 });
+  // wing armour and details
+  P.save(); P.clip(wingR);
+  for (let x = 66; x < 106; x += 9) P.seam(line([[x, -70], [x - 4, 14]]), { w: 0.4, a: 0.4 });
+  P.restore();
+  dead(P, poly([[68, -56, 1.5], [92, -50, 2], [99, -40, 2], [98, -24, 2], [70, -24, 1.5]]), DEAD.base, { h: 0.58, bev: 1.2 });
+  P.vent(76, -48, 14, 6, 6, { dir: 'v' });
+  P.hazard(poly([[96, -38, 1], [100.6, -36, 1], [100, -26, 1], [95.4, -27, 1]]), { sw: 1.3, h: 0.6, c: [170, 140, 70] });
+  P.save(); P.clip(wingL);
+  for (let x = -66; x > -100; x -= 9) P.seam(line([[x, -70], [x + 4, 14]]), { w: 0.4, a: 0.4 });
+  P.restore();
+  dead(P, poly([[-68, -56, 1.5], [-84, -52, 1.5], [-86, -30, 1.5], [-70, -26, 1.5]]), DEAD.base, { h: 0.58, bev: 1.2 });
+  // portholes along both sides of the hull
+  P.sym(() => {
+    for (let t = 0.12; t < 0.93; t += 0.028) {
+      const [px, py] = sampleLine(side, t), x = px - 4.2 * Math.sign(px || 1), y = py;
+      if (Math.abs(x) < 6) continue;
+      P.recess(circ(x, y, 1.05), DEAD.k, { h: 0.4, lo: 0.7 });
+      A.strokeStyle = 'rgba(170,182,176,0.4)'; A.lineWidth = 0.32; A.beginPath(); A.arc(x, y, 1.28, 0, TAU); A.stroke();
+      if (rng() < 0.14) P.lamp(x, y, 0.72, GHOST, { socket: false });
+    }
+  });
+  // ---- the deck: long armour plates in a running bond, rust and soot
+  const deck = sym([[0, -76], [28, -76.5, 3], [48, -72.5, 3], [56, -63, 3], [58, -40, 3], [57.6, -8, 3], [54, 16, 3], [44.6, 38, 3], [29.6, 58, 3], [13, 71, 2], [0, 76.6]]);
+  dead(P, deck, DEAD.base, { h: 0.6, bev: 2, edge: 0.3, gloss: 0.05 });
+  P.save(); P.clip(deck);
+  for (let x = -63, col = 0; x < 63; x += 9, col++) {
+    for (let y = -80 + (col % 2) * 11; y < 80; y += 22) {
+      const r = rng(), cell = rrect(x, y, 9, 22, 0.5);
+      if (r < 0.06) P.recess(rrect(x + 0.7, y + 0.7, 7.6, 20.6, 0.5), DEAD.k, { h: 0.42, lo: 0.7 });
+      else decal(P, cell, r < 0.45 ? DEAD.l : r < 0.75 ? DEAD.d : DEAD.rust, lerp(0.06, 0.22, rng()));
+      P.seam(line([[x - 1, y], [x + 10, y]]), { w: 0.38, a: 0.42 });
+    }
+    P.seam(line([[x, -80], [x, 80]]), { w: 0.4, a: 0.45 });
+  }
+  for (let i = 0; i < 30; i++) {
+    const x = (rng() - 0.5) * 112, y = (rng() - 0.5) * 150, l = lerp(6, 18, rng());
+    const g = A.createLinearGradient(x, y, x, y - l);
+    g.addColorStop(0, css(DEAD.rust, 0.5)); g.addColorStop(1, css(DEAD.rust, 0));
+    A.save(); A.globalCompositeOperation = 'source-atop'; A.fillStyle = g; A.fillRect(x - lerp(0.5, 1.4, rng()), y - l, lerp(1, 2.6, rng()), l); A.restore();
+  }
+  for (let i = 0; i < 7; i++) {
+    const x = (rng() - 0.5) * 100, y = (rng() - 0.5) * 130, r = lerp(8, 15, rng());
+    const g = A.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(8,10,10,0.5)'); g.addColorStop(1, 'rgba(8,10,10,0)');
+    A.save(); A.globalCompositeOperation = 'source-atop'; A.fillStyle = g; A.fillRect(x - r, y - r, 2 * r, 2 * r); A.restore();
+  }
+  P.restore();
+  // walkway along the keel, hatches, secondary gun tubs
+  const walk = sym([[0, -30], [6.4, -30, 1], [6.4, 18, 1], [0, 21]]);
+  dead(P, walk, DEAD.l, { h: 0.66, bev: 0.7 });
+  bands(P, walk, [-24, -18, -12, -6, 0, 6, 12], { w: 0.32, a: 0.4 });
+  for (const [x, y] of [[-24, 10], [24, -30], [-38, 30], [36, 30]]) {
+    dead(P, circ(x, y, 4.6), DEAD.d, { h: 0.68, bev: 1, gloss: 0.1 });
+    P.recess(circ(x, y, 3), DEAD.k, { h: 0.5 });
+    dead(P, rrect(x - 0.6, y, 1.2, 6, 0.3), DEAD.l, { m: 'steel', h: 0.75, bev: 0.3 });
+  }
+  for (const [x, y] of [[-14, 50], [14, -14], [-30, -26]]) { P.plate(rrect(x - 3.4, y - 2.4, 6.8, 4.8, 0.8), DEAD.l, { m: 'gun', h: 0.7, bev: 0.6, ao: 0.4 }); P.seam(line([[x - 3.4, y], [x + 3.4, y]]), { w: 0.3 }); }
+  // ---- stern: cold engines, one still guttering green
+  P.sym(() => {
+    dead(P, poly([[16, -86, 2], [46, -82, 3], [48, -72, 3], [18, -72, 2]]), DEAD.d, { h: 0.62, bev: 1.2 });
+    dead(P, oval(32, -80.4, 9, 3.2), DEAD.base, { h: 0.6, bev: 0.8 });
+    P.recess(oval(32, -80.4, 6.6, 2.2), DEAD.k, { h: 0.3, lo: 0.85 });
+  });
+  dead(P, poly([[-12, -86, 2], [12, -86, 2], [13, -74, 2], [-13, -74, 2]]), DEAD.d, { h: 0.62, bev: 1.2 });
+  dead(P, oval(0, -81.6, 8, 3.0), DEAD.base, { h: 0.6, bev: 0.8 });
+  P.recess(oval(0, -81.6, 5.8, 2.0), DEAD.k, { h: 0.3, lo: 0.85 });
+  P.glow(oval(0, -81.4, 3.6, 1.0), shade(GHOST, 0.6), { core: 0.3, h: 0.3 });
+  // ---- wounds; the torn left sponson is open to space
+  wound(P, 30, 14, 15, 10.5, { ang: 0.25, gap: 5.6 });
+  wound(P, -88, -36, 11, 15, { through: true, ang: 1.45, gap: 4.6 });
+  wound(P, -30, 54, 11, 8, { ang: 0.1, gap: 4.6 });
+  wound(P, 40, -50, 10, 7.5, { ang: 0.9, gap: 4.6 });
+  wound(P, 86, -34, 7, 6, { ang: -0.4, gap: 4 });
+  // peeled armour plates, bent outward
+  for (const [x, y, a, w, h] of [[-44, 8, -0.5, 13, 6], [44, 34, 0.7, 11, 5], [-12, -40, -0.2, 10, 4.6]]) {
+    P.at(x, y, a, () => {
+      dead(P, poly([[-w / 2, -h / 2, 0.4], [w / 2, -h / 2 - 1.2, 0.4], [w / 2 + 1.4, h / 2, 0.4], [-w / 2 + 2, h / 2 + 1.6, 0.4]]), DEAD.l, { h: 0.8, bev: 0.7, ao: 0.6, gloss: 0.1 });
+      P.seam(line([[-w / 2 + 1, 0], [w / 2, -0.6]]), { w: 0.35, a: 0.4 });
+    });
+  }
+  // ---- turret barbettes
+  for (const [x, y] of [[0, 40], [-55, -10], [55, -10]]) {
+    dead(P, circ(x, y, 19.4), DEAD.d, { h: 0.66, bev: 2.2, gloss: 0.08 });
+    boltRing(P, x, y, 18, 18, 0.5);
+    P.recess(ring(x, y, 14.6, 16.6), DEAD.k, { h: 0.45, lo: 0.8 });
+    P.glow(ring(x, y, 15.2, 16.0), GHOST, { core: 0.4, h: 0.45 });
+    dead(P, circ(x, y, 14.6), DEAD.base, { h: 0.7, bev: 1.2 });
+    P.recess(circ(x, y, 9), DEAD.k, { h: 0.5, lo: 0.8 });
+    dot(P, x, y, 6, GHOST, 0.55);
+  }
+  // ---- the bridge tower near the stern and its broken masts
+  const tw0 = sym([[0, -72], [24, -71, 3], [28, -52, 3], [22, -34, 3], [0, -31]]);
+  dead(P, tw0, DEAD.base, { h: 0.72, bev: 2.4, gloss: 0.08 });
+  P.sym(() => P.vent(15, -66, 7, 10, 4));
+  const tw1 = sym([[0, -66], [16, -65, 2.5], [19, -52, 2.5], [14.6, -40, 2.5], [0, -38.6]]);
+  dead(P, tw1, DEAD.l, { h: 0.8, bev: 1.6, gloss: 0.1 });
+  P.sym(() => { for (let i = 0; i < 5; i++) { const x = 3 + i * 2.6; P.recess(rrect(x - 0.9, -42.6, 1.8, 2.2, 0.4), DEAD.k, { h: 0.6 }); if (i === 1 || i === 4) P.glow(rrect(x - 0.6, -42.2, 1.2, 1.4, 0.3), GHOST, { core: 0.5, h: 0.6 }); } });
+  const tw2 = sym([[0, -62], [8.6, -61, 2], [9.6, -51, 2], [6.6, -45, 2], [0, -44.6]]);
+  dead(P, tw2, DEAD.base, { h: 0.88, bev: 1.2 });
+  P.recess(circ(0, -54, 2.6), DEAD.k, { h: 0.7 });
+  pipe(P, line([[0, -54], [3, -74], [9, -82.4]]), 1.3, DEAD.l, { h: 0.95 });
+  for (const t of [0.3, 0.55]) { const [x, y] = sampleLine([[0, -54], [3, -74]], t); pipe(P, line([[x - 4, y + 1], [x + 4, y - 1]]), 0.6, DEAD.l, { h: 0.95 }); }
+  pipe(P, line([[-4, -58], [-16, -68], [-22, -67]]), 0.9, DEAD.l, { h: 0.9 });
+  pipe(P, line([[6, -48], [16, -56], [26, -55], [30, -50]]), 0.8, DEAD.base, { h: 0.9 });
+  P.plate(ring(-24, -48, 3.6, 4.8), DEAD.l, { m: 'steel', h: 0.85, bev: 0.5, ao: 0.4 });
+  P.plate(poly([[-27, -50], [-21, -46.6], [-22.6, -45.2]]), DEAD.l, { m: 'steel', h: 0.85, bev: 0.3, ao: 0.4 });
+  P.lamp(9, -82.4, 0.6, GHOST, { socket: false });
+  // a broken antenna mast on the right sponson
+  pipe(P, line([[90, -50], [99, -64], [101, -69.6]]), 0.9, DEAD.l, { h: 0.9 });
+  P.lamp(101, -69.6, 0.5, GHOST, { socket: false });
+  // ---- ghostly lights, ectoplasm leaking from the wounds and drifting aft
+  P.sym(() => { for (const [x, y] of [[50, -78], [64.2, -30], [57, 24], [30, 68]]) P.lamp(x, y, 0.85, GHOST, { halo: 2.4 }); });
+  P.lamp(103, -30, 0.85, GHOST, { halo: 2.4 });
+  for (const [x, y, r] of [[32, 6, 10], [-90, -44, 10], [-29, 48, 7], [41, -56, 6.5], [86, -38, 5]]) ecto(P, x, y, r, 0.4);
+  wisp(P, [[30, 14], [38, 2], [30, -8], [36, -22]], 9, 0.8);
+  wisp(P, [[26, 12], [20, 0], [24, -10]], 5, 0.7);
+  wisp(P, [[-88, -36], [-96, -50], [-90, -62], [-98, -76]], 9, 0.8);
+  wisp(P, [[-30, 54], [-24, 44], [-32, 34], [-28, 24]], 6.5, 0.7);
+  wisp(P, [[40, -50], [46, -60], [40, -70]], 5.5, 0.65);
+  // glowing cracks
+  taper(P, [[10, 75], [17, 69], [15, 63], [24, 57]], GHOST, 0.9, 0.35, { core: 0.6, h: 0.3 });
+  taper(P, [[-70, -50], [-62, -42], [-66, -34], [-58, -30]], GHOST, 0.8, 0.3, { core: 0.6, h: 0.3 });
+});
+
+def('boss8_tourelle', 36, 36, (P) => {
+  const { A, E } = P;
+  dead(P, circ(0, 0, 16.6), DEAD.d, { h: 0.5, bev: 2.2, edge: 0.22, hi: 0.35 });
+  boltRing(P, 0, 0, 15.2, 14, 0.42);
+  P.recess(ring(0, 0, 12, 13.4), DEAD.k, { h: 0.4, lo: 0.8 });
+  P.glow(ring(0, 0, 12.4, 13.0), GHOST, { core: 0.35, h: 0.42 });
+  // three barrels, toward the player
+  for (const x of [-5, 0, 5]) {
+    dead(P, rrect(x - 1.35, 2, 2.7, 15.4, 0.8), DEAD.l, { m: 'steel', h: 0.66, bev: 0.6 });
+    dead(P, rrect(x - 1.7, 6.6, 3.4, 1.6, 0.5), DEAD.d, { h: 0.7, bev: 0.3, ao: 0.3 });
+    dead(P, rrect(x - 1.75, 14.6, 3.5, 2.8, 0.7), DEAD.base, { h: 0.72, bev: 0.4 });
+    P.recess(oval(x, 16.9, 0.95, 0.5), DEAD.k, { h: 0.5 });
+    P.glow(oval(x, 16.95, 0.62, 0.3), GHOST, { core: 0.6, h: 0.5 });
+  }
+  // the turret house
+  const house = sym([[0, -12.2], [7.6, -11.6, 2.6], [11, -6, 2.6], [11.2, 4, 2], [8.6, 8.4, 1.4], [0, 8.8]]);
+  dead(P, house, DEAD.base, { h: 0.74, bev: 2, gloss: 0.1 });
+  decal(P, poly([[-11, -2], [11, -6], [11, 0], [-11, 3]]), DEAD.rust, 0.18);
+  const roof = sym([[0, -9.6], [5.4, -9.2, 1.6], [7.6, -4.8, 1.6], [7.4, 1.6, 1.2], [0, 2.2]]);
+  dead(P, roof, DEAD.l, { h: 0.82, bev: 1, gloss: 0.12 });
+  P.seam(line([[-7.4, -2], [7.4, -2]]), { w: 0.35, a: 0.45 });
+  // the breech glows sickly green
+  P.recess(sym([[0, 3.6], [8, 3.4, 0.6], [8.4, 6.6, 0.6], [0, 7.2]]), DEAD.k, { h: 0.6, lo: 0.8 });
+  P.glow(sym([[0, 4.3], [7.2, 4.1, 0.4], [7.5, 6.0, 0.4], [0, 6.5]]), GHOST, { core: 0.7, h: 0.62 });
+  P.vent(-3, -8.4, 6, 3.6, 4, { dir: 'v', glow: shade(GHOST, 0.5) });
+  eye(P, 0, -4.4, 1.2, GHOST, { socket: false, blades: 0, h: 0.9 });
+  // dents and a little rust
+  P.recess(circ(-6.6, -6.2, 0.9), DEAD.d, { h: 0.6, lo: 0.5 });
+  decal(P, circ(7.4, 1.2, 1.6), DEAD.rustD, 0.4);
+  P.sym(() => P.lamp(10.6, -9.6, 0.5, GHOST, { socket: false }));
+});
+// ===== sector 9 boss "L'Orage": the storm core in the eye of the gas giant Thalassa (violet plasma, bronze, gold, white lightning)
+
+const STORM = { vi: [170, 86, 255], viL: [216, 172, 255], white: [248, 242, 255], deep: [44, 14, 96], bronze: [168, 112, 58], bronzeL: [216, 164, 96], bronzeD: [98, 60, 30], porcelain: [232, 230, 238] };
+const bronze = (P, sh, c = STORM.bronze, o = {}) => P.plate(sh, c, { m: 'gold', hi: 0.6, lo: 0.4, gloss: 0.22, gs: 0.4, ...o });
+
+// a jagged lightning path between two points (midpoint displacement)
+function boltPath(rng, x0, y0, x1, y1, rough = 0.28, depth = 5) {
+  let pts = [[x0, y0], [x1, y1]], amp = Math.hypot(x1 - x0, y1 - y0) * rough;
+  for (let d = 0; d < depth; d++) {
+    const np = [pts[0]];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, off = (rng() - 0.5) * amp;
+      np.push([(a[0] + b[0]) / 2 - (dy / l) * off, (a[1] + b[1]) / 2 + (dx / l) * off], b);
+    }
+    pts = np; amp *= 0.55;
+  }
+  return pts;
+}
+// a lightning stroke: wide violet glow, white core, and an albedo trace so the game shows it
+function lightning(P, pts, w, col = STORM.vi, a = 1) {
+  const { A, E } = P, sh = line(pts);
+  for (const c of [A, E]) { c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; }
+  E.globalCompositeOperation = 'lighter';
+  E.strokeStyle = css(col, 0.3 * a); E.lineWidth = w * 3.4; E.stroke(sh.p);
+  E.strokeStyle = css(mix(col, WHITE, 0.35), 0.8 * a); E.lineWidth = w * 1.3; E.stroke(sh.p);
+  E.strokeStyle = css(WHITE, a); E.lineWidth = w * 0.5; E.stroke(sh.p);
+  A.strokeStyle = css(mix(col, WHITE, 0.5), 0.5 * a); A.lineWidth = w * 1.7; A.stroke(sh.p);
+  A.strokeStyle = css(WHITE, 0.95 * a); A.lineWidth = w * 0.6; A.stroke(sh.p);
+  for (const c of [A, E]) c.restore();
+}
+// a stack of porcelain insulator discs along local +y from y0, seen edge-on (local frame: P.at)
+function insulators(P, y0, n, w0, w1, step, h = 2.6) {
+  for (let i = 0; i < n; i++) {
+    const w = lerp(w0, w1, n > 1 ? i / (n - 1) : 0), y = y0 + i * step;
+    P.plate(rrect(-w / 2, y, w, h, h * 0.48), STORM.porcelain, { m: 'ceramic', h: 0.78, bev: 0.7, ao: 0.45, gloss: 0.35, gs: 0.5, rw: 0.35 });
+    crease(P, line([[-w / 2 + h * 0.5, y + h * 0.3], [w / 2 - h * 0.5, y + h * 0.3]]), 0.6, 0.3);
+  }
+}
+// copper windings: dense ridges across a band (local rectangle)
+function coil(P, x, y, w, h, n) {
+  const sh = rrect(x, y, w, h, Math.min(w, h) * 0.2);
+  P.plate(sh, COPPER, { m: 'gold', h: 0.72, bev: 0.8, ao: 0.45, hi: 0.5 });
+  const { A, R } = P;
+  A.save(); A.clip(sh.p); R.save(); R.clip(sh.p);
+  for (let i = 0; i < n; i++) {
+    const yy = y + ((i + 0.5) / n) * h;
+    A.fillStyle = 'rgba(40,16,4,0.55)'; A.fillRect(x, yy + h / n * 0.18, w, h / n * 0.32);
+    A.fillStyle = 'rgba(255,220,170,0.35)'; A.fillRect(x, yy - h / n * 0.32, w, h / n * 0.22);
+    R.fillStyle = 'rgba(0,0,0,0.35)'; R.fillRect(x, yy + h / n * 0.18, w, h / n * 0.32);
+  }
+  A.restore(); R.restore();
+}
+
+def('boss9_noyau', 140, 140, (P) => {
+  const { A, E, R } = P, rng = P.rng;
+  const RS = 45;
+  // ---- six insulator arms from the equator band, a plasma glow behind them
+  P.radial(6, () => {
+    bronze(P, rrect(-3.4, -64, 6.8, 14, 1.6), STORM.bronzeD, { h: 0.6, bev: 0.8 });
+    P.at(0, -63, 0, () => insulators(P, 0, 4, 11, 8.4, 3.1, 2.3));
+    bronze(P, rrect(-4.6, -69, 9.2, 4.6, 1.8), STORM.bronzeL, { h: 0.82, bev: 0.8 });
+    eye(P, 0, -66.7, 1.6, STORM.vi, { socket: false, blades: 0, h: 0.9 });
+  }, rad(30));
+  // ---- the plasma sphere
+  const sph = circ(0, 0, RS);
+  P.ao(sph, 0.5, 2, 0.8);
+  const ga = A.createRadialGradient(-6, -8, 2, 0, 0, RS);
+  ga.addColorStop(0, css([252, 246, 255])); ga.addColorStop(0.25, css([214, 170, 255])); ga.addColorStop(0.62, css([142, 70, 230])); ga.addColorStop(0.9, css([70, 24, 140])); ga.addColorStop(1, css([46, 14, 96]));
+  A.fillStyle = ga; A.fill(sph.p);
+  const ge = E.createRadialGradient(0, 0, 0, 0, 0, RS);
+  ge.addColorStop(0, css(WHITE)); ge.addColorStop(0.12, css(mix(STORM.vi, WHITE, 0.5))); ge.addColorStop(0.32, css(shade(STORM.vi, 0.72))); ge.addColorStop(0.7, css(shade(STORM.vi, 0.42))); ge.addColorStop(1, css(shade(STORM.vi, 0.3)));
+  E.fillStyle = ge; E.fill(sph.p);
+  P.rel(sph, 0.78, 18, 0.4);
+  // turbulence and filaments inside
+  P.save(); P.clip(sph);
+  for (let i = 0; i < 7; i++) {
+    const a0 = (i / 7) * TAU + rng() * 0.5, r0 = lerp(8, 16, rng());
+    const pts = []; for (let k = 0; k <= 5; k++) { const a = a0 + k * 0.42, r = lerp(r0, RS * 0.98, k / 5); pts.push([Math.cos(a) * r, Math.sin(a) * r]); }
+    const rb = ribbon(pts, lerp(4, 7, rng()), 1, 20);
+    A.fillStyle = 'rgba(240,220,255,0.16)'; A.fill(rb.p);
+    E.save(); E.globalCompositeOperation = 'lighter'; E.fillStyle = css(STORM.viL, 0.18); E.fill(rb.p); E.restore();
+  }
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * TAU + (rng() - 0.5) * 0.4, r1 = RS * lerp(0.85, 1.0, rng());
+    const pts = boltPath(rng, Math.cos(a) * 5, Math.sin(a) * 5, Math.cos(a + 0.3) * r1, Math.sin(a + 0.3) * r1, 0.3, 5);
+    lightning(P, pts, lerp(0.5, 0.9, rng()), STORM.vi, 0.9);
+    const j = 10 + Math.floor(rng() * 10), b = pts[Math.min(pts.length - 1, j)], ba = a + (rng() < 0.5 ? -0.6 : 0.6);
+    lightning(P, boltPath(rng, b[0], b[1], b[0] + Math.cos(ba) * 12, b[1] + Math.sin(ba) * 12, 0.35, 4), 0.35, STORM.vi, 0.75);
+  }
+  P.restore();
+  P.inner(sph, 'rgba(30,6,70,0.7)', 4);
+  // ---- the geodesic cage over the sphere
+  const pts = [], n = 64;
+  for (let i = 0; i < n; i++) { const z = 1 - ((i + 0.5) / n) * 2, r = Math.sqrt(1 - z * z), th = i * 2.399963; pts.push([Math.cos(th) * r, Math.sin(th) * r, z]); }
+  const vis = pts.filter((p) => p[2] > 0.06);
+  const edges = new Map();
+  for (let i = 0; i < vis.length; i++) {
+    const d = vis.map((q, j) => [Math.hypot(q[0] - vis[i][0], q[1] - vis[i][1], q[2] - vis[i][2]), j]).sort((u, v) => u[0] - v[0]);
+    for (let k = 1; k <= 4; k++) { const j = d[k][1]; if (d[k][0] < 0.5) edges.set(Math.min(i, j) + ',' + Math.max(i, j), [vis[i], vis[j]]); }
+  }
+  const ex = [...edges.values()].sort((u, v) => (u[0][2] + u[1][2]) - (v[0][2] + v[1][2]));
+  const RC = RS + 1.5;
+  for (const [p, q] of ex) {
+    const z = (p[2] + q[2]) / 2;
+    pipe(P, line([[p[0] * RC, p[1] * RC], [q[0] * RC, q[1] * RC]]), lerp(1.0, 2.0, z), mix(STORM.bronzeD, STORM.bronzeL, z), { h: lerp(0.8, 0.95, z) });
+  }
+  for (const p of vis) {
+    const r = lerp(1.2, 2.3, p[2]), x = p[0] * RC, y = p[1] * RC;
+    bronze(P, circ(x, y, r), mix(STORM.bronze, C.goldL, p[2] * 0.6), { h: 0.95, bev: r * 0.5, ao: 0.4 });
+    if (p[2] > 0.45 && rng() < 0.45) P.lamp(x, y, r * 0.45, STORM.vi, { socket: false });
+  }
+  // ---- the equator band
+  bronze(P, ring(0, 0, RS + 1.2, RS + 6.4), STORM.bronze, { h: 0.82, bev: 1.4, gloss: 0.3 });
+  P.seam(new Shape().circle(0, 0, RS + 3.8), { w: 0.45, a: 0.35, hi: 0.35 });
+  boltRing(P, 0, 0, RS + 3.8, 36, 0.42);
+  P.radial(6, () => {
+    bronze(P, rrect(-4.2, -RS - 7.4, 8.4, 8, 1.6), STORM.bronzeL, { h: 0.88, bev: 0.8 });
+    P.lamp(0, -RS - 3.4, 1.1, STORM.vi);
+  }, rad(30));
+  // ---- the white heart
+  dot(P, 0, 0, 9, [255, 255, 255]);
+  sparkle(P, 0, 0, 11, 0.95);
+});
+
+def('boss9_anneau', 230, 230, (P) => {
+  const { A, E, R } = P, rng = P.rng;
+  const R1 = 97, R2 = 109, RM = 103, gap = rad(12);
+  const nodes = [];
+  for (let s = 0; s < 6; s++) {
+    const c = (s / 6) * TAU - Math.PI / 2 + rad(30), a0 = c - (TAU / 12 - gap / 2), a1 = c + (TAU / 12 - gap / 2);
+    bronze(P, arcBand(0, 0, R1, R2, a0, a1, 2.4), STORM.bronzeD, { h: 0.5, bev: 2.2, edge: 0.22, gloss: 0.1 });
+    // the windings
+    const cb = arcBand(0, 0, R1 + 2.2, R2 - 2.2, a0 + 0.06, a1 - 0.06, 1);
+    P.plate(cb, COPPER, { m: 'gold', h: 0.7, bev: 0.9, ao: 0.4, hi: 0.5 });
+    A.save(); A.clip(cb.p); R.save(); R.clip(cb.p);
+    A.lineWidth = 0.55; R.lineWidth = 0.6;
+    A.beginPath(); R.beginPath();
+    for (let a = a0 + 0.06; a < a1 - 0.06; a += 0.0105) { const cs = Math.cos(a), sn = Math.sin(a); A.moveTo(cs * R1, sn * R1); A.lineTo(cs * R2, sn * R2); R.moveTo(cs * R1, sn * R1); R.lineTo(cs * R2, sn * R2); }
+    A.strokeStyle = 'rgba(46,18,4,0.6)'; A.stroke(); R.strokeStyle = 'rgba(0,0,0,0.4)'; R.stroke();
+    A.restore(); R.restore();
+    // clamps, outer insulators
+    for (const t of [0.22, 0.5, 0.78]) {
+      const a = lerp(a0, a1, t);
+      P.save(); P.rotate(a + Math.PI / 2);
+      bronze(P, rrect(-2.6, -R2 - 1.6, 5.2, R2 - R1 + 3.2, 1.2), STORM.bronzeL, { h: 0.82, bev: 0.7 });
+      P.rivets([[0, -R2 + 0.4], [0, -R1 - 0.4]], 0.55);
+      if (t !== 0.5) { P.at(0, -R2 - 1.6, Math.PI, () => insulators(P, -0.4, 2, 6.4, 5.2, 2.4, 1.8)); }
+      else { P.recess(circ(0, -RM, 2.2), C.ink, { h: 0.6 }); P.lamp(0, -RM, 1.4, STORM.vi, { socket: false }); }
+      P.restore();
+    }
+    // electrodes at the ends of the segment
+    for (const [a, sg] of [[a0, -1], [a1, 1]]) {
+      P.save(); P.rotate(a + Math.PI / 2);
+      bronze(P, rrect(-4.2, -R2 - 1.4, 8.4, R2 - R1 + 2.8, 2), STORM.bronze, { h: 0.84, bev: 1 });
+      P.restore();
+      const x = Math.cos(a + sg * 0.035) * RM, y = Math.sin(a + sg * 0.035) * RM;
+      bronze(P, circ(x, y, 5.4), STORM.bronzeL, { h: 0.9, bev: 1.4, gloss: 0.35 });
+      eye(P, x, y, 3.4, STORM.vi, { socket: false, blades: 0, h: 0.95 });
+      nodes.push([x, y]);
+    }
+    // inner and outer gold rails
+    bronze(P, arcBand(0, 0, R1 - 2.2, R1 - 0.6, a0 + 0.02, a1 - 0.02, 0.6), C.gold, { h: 0.7, bev: 0.4, ao: 0.3 });
+  }
+  // lightning jumping the gaps
+  for (let s = 0; s < 6; s++) {
+    const p = nodes[s * 2 + 1], q = nodes[(s * 2 + 2) % 12];
+    for (let k = 0; k < 2; k++) lightning(P, boltPath(rng, p[0], p[1], q[0], q[1], 0.45, 5), k ? 0.5 : 0.85, STORM.vi, k ? 0.75 : 1);
+  }
+});
+
+def('boss9_pylone', 40, 90, (P) => {
+  const { A, E } = P, rng = P.rng;
+  // the clamp that holds it (top)
+  bronze(P, sym([[0, -44.6], [12, -44.2, 2], [13.6, -38, 2], [10, -32.6, 2], [0, -32.2]]), STORM.bronzeD, { h: 0.6, bev: 1.4 });
+  bronze(P, rrect(-9, -42.6, 18, 5.4, 1.6), STORM.bronzeL, { h: 0.72, bev: 0.8 });
+  P.rivets([[-10.4, -36], [10.4, -36], [-6, -40], [6, -40]], 0.5);
+  P.lamp(0, -36.4, 1.0, STORM.vi);
+  // the rod
+  P.plate(rrect(-2.6, -33, 5.2, 58, 1.2), C.steelD, { m: 'steel', h: 0.6, bev: 0.8 });
+  insulators(P, -31, 7, 25, 17, 4.3, 2.8);
+  coil(P, -7, 1.6, 14, 15, 11);
+  P.plate(rrect(-8.4, 0.4, 16.8, 2.4, 1), STORM.bronzeL, { m: 'gold', h: 0.8, bev: 0.5, ao: 0.4 });
+  P.plate(rrect(-8.4, 16.4, 16.8, 2.4, 1), STORM.bronzeL, { m: 'gold', h: 0.8, bev: 0.5, ao: 0.4 });
+  // the electrode cone and its tip
+  const cone = sym([[0, 19], [6.4, 19.4, 1], [2.2, 33, 0.6], [0, 34]]);
+  bronze(P, cone, STORM.bronze, { h: 0.82, bev: 1.4, gloss: 0.35 });
+  P.eline(line([[0, 21], [0, 32]]), STORM.vi, 0.6, { core: 0.6 });
+  const tip = [0, 38.2];
+  const tg = E.createRadialGradient(tip[0], tip[1], 0, tip[0], tip[1], 7);
+  tg.addColorStop(0, css(WHITE)); tg.addColorStop(0.35, css(mix(STORM.vi, WHITE, 0.55))); tg.addColorStop(1, css(STORM.vi, 0));
+  E.save(); E.globalCompositeOperation = 'lighter'; E.fillStyle = tg; E.beginPath(); E.arc(tip[0], tip[1], 7, 0, TAU); E.fill(); E.restore();
+  const tA = A.createRadialGradient(tip[0], tip[1], 0, tip[0], tip[1], 6.6);
+  tA.addColorStop(0, 'rgba(255,255,255,1)'); tA.addColorStop(0.45, 'rgba(226,190,255,0.75)'); tA.addColorStop(1, 'rgba(170,90,255,0)');
+  A.fillStyle = tA; A.beginPath(); A.arc(tip[0], tip[1], 6.6, 0, TAU); A.fill();
+  P.rel(circ(tip[0], tip[1], 3.6), 0.9, 1.8, 0.6);
+  for (let i = 0; i < 5; i++) {
+    const a = rad(-20 + i * 50) + (rng() - 0.5) * 0.4, l = lerp(4.5, 6.4, rng());
+    lightning(P, boltPath(rng, tip[0] + Math.cos(a) * 2.6, tip[1] + Math.sin(a) * 2.6, tip[0] + Math.cos(a) * l, tip[1] + Math.sin(a) * Math.min(l, 6.2), 0.5, 3), 0.32, STORM.vi, 0.85);
+  }
+  sparkle(P, tip[0], tip[1], 5, 0.95);
+});
 // ===== pickups
 
 // faceted gem: facets shaded flat by their orientation to the light

@@ -8,6 +8,10 @@ use crate::m::*;
 use crate::theory::*;
 use crate::voice::*;
 
+/// Sectors 5..9 (Les Glaces, La Forge, Le Cimetière, La Tempête, Le Néant).
+mod sectors;
+use sectors::*;
+
 pub const SC_TITRE: u8 = 0;
 pub const SC_SECTEUR: u8 = 1;
 pub const SC_BOSS: u8 = 2;
@@ -64,7 +68,7 @@ const PC_GLITCH: u8 = 4;
 const NONE: u8 = 255;
 
 /// Bass rhythms: R root, O octave, F fifth, A approach to the next chord, '-' tie, '.' rest.
-static BASS_PATS: [&[u8; 16]; 12] = [
+static BASS_PATS: [&[u8; 16]; 16] = [
     b"R---------------",
     b"R-------R-------",
     b"R.R.R.R.R.R.R.R.",
@@ -77,6 +81,11 @@ static BASS_PATS: [&[u8; 16]; 12] = [
     b"RRRRRRRRRRRRRRRR",
     b"R..R..R.R..R..A.",
     b"R-------F---O---",
+    // sectors 5..9
+    b"R.......R.......",
+    b"R..R..R.R..R..R.",
+    b"R.RRR.R.R.RRR.R.",
+    b"RR.RRR.RRR.RRR.R",
 ];
 
 static ARP_PATS: [&[u8]; 6] = [
@@ -124,6 +133,9 @@ pub struct Kit {
     pub tom_g: f32,
     pub perc_g: f32,
     pub sn_rev: f32,
+    /// Toms (sectors 5..9): pitch multiplier over the tonic and decay.
+    pub tom_f: f32,
+    pub tom_dec: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -160,6 +172,10 @@ pub struct Style {
     pub dly_steps: f32,
     pub dly_fb: f32,
     pub dly_wet: f32,
+    /// Sectors 5..9: which one (X_*), 0 for everything else.
+    pub sx: u8,
+    /// Melody rhythms: 0 by profile, 1 anthemic (RH_EPIC), 2 slow (RH_SLOW).
+    pub mel_rh: u8,
 }
 
 const STYLE0: Style = Style {
@@ -195,6 +211,8 @@ const STYLE0: Style = Style {
     dly_steps: 3.0,
     dly_fb: 0.38,
     dly_wet: 0.8,
+    sx: 0,
+    mel_rh: 0,
 };
 
 fn kit(id: u8, tonic: i32) -> Kit {
@@ -204,17 +222,18 @@ fn kit(id: u8, tonic: i32) -> Kit {
     }
     match id {
         // soft: titles, nebula, victory
-        1 => Kit { kick: [fe, 160.0, 0.032, 0.36, 0.1, 1.3], kick_g: 0.38, sn: [210.0, 0.07, 0.22, 0.7, 1800.0, 0.0], sn_g: 0.18, clap_g: 0.28, hat_dec: 0.04, hat_open: 0.3, hat_tone: 0.9, hat_hz: 9000.0, hat_g: 0.13, crash_g: 0.14, tom_g: 0.3, perc_g: 0.16, sn_rev: 0.45 },
+        1 => Kit { kick: [fe, 160.0, 0.032, 0.36, 0.1, 1.3], kick_g: 0.38, sn: [210.0, 0.07, 0.22, 0.7, 1800.0, 0.0], sn_g: 0.18, clap_g: 0.28, hat_dec: 0.04, hat_open: 0.3, hat_tone: 0.9, hat_hz: 9000.0, hat_g: 0.13, crash_g: 0.14, tom_g: 0.3, perc_g: 0.16, sn_rev: 0.45, tom_f: 2.0, tom_dec: 0.32 },
         // industrial
-        2 => Kit { kick: [fe, 260.0, 0.022, 0.28, 0.35, 3.5], kick_g: 0.36, sn: [170.0, 0.08, 0.26, 0.8, 1200.0, 2.5], sn_g: 0.3, clap_g: 0.16, hat_dec: 0.05, hat_open: 0.3, hat_tone: 1.3, hat_hz: 11000.0, hat_g: 0.18, crash_g: 0.16, tom_g: 0.34, perc_g: 0.22, sn_rev: 0.25 },
+        2 => Kit { kick: [fe, 260.0, 0.022, 0.28, 0.35, 3.5], kick_g: 0.36, sn: [170.0, 0.08, 0.26, 0.8, 1200.0, 2.5], sn_g: 0.3, clap_g: 0.16, hat_dec: 0.05, hat_open: 0.3, hat_tone: 1.3, hat_hz: 11000.0, hat_g: 0.18, crash_g: 0.16, tom_g: 0.34, perc_g: 0.22, sn_rev: 0.25, tom_f: 2.0, tom_dec: 0.32 },
         // cinematic
-        3 => Kit { kick: [fe, 180.0, 0.03, 0.45, 0.18, 1.6], kick_g: 0.42, sn: [180.0, 0.14, 0.35, 0.6, 1300.0, 0.8], sn_g: 0.38, clap_g: 0.18, hat_dec: 0.05, hat_open: 0.35, hat_tone: 1.0, hat_hz: 9500.0, hat_g: 0.15, crash_g: 0.2, tom_g: 0.42, perc_g: 0.18, sn_rev: 0.45 },
+        3 => Kit { kick: [fe, 180.0, 0.03, 0.45, 0.18, 1.6], kick_g: 0.42, sn: [180.0, 0.14, 0.35, 0.6, 1300.0, 0.8], sn_g: 0.38, clap_g: 0.18, hat_dec: 0.05, hat_open: 0.35, hat_tone: 1.0, hat_hz: 9500.0, hat_g: 0.15, crash_g: 0.2, tom_g: 0.42, perc_g: 0.18, sn_rev: 0.45, tom_f: 2.0, tom_dec: 0.32 },
         // lo-fi
-        4 => Kit { kick: [fe, 140.0, 0.04, 0.3, 0.08, 1.4], kick_g: 0.36, sn: [220.0, 0.06, 0.15, 0.72, 2000.0, 0.0], sn_g: 0.26, clap_g: 0.0, hat_dec: 0.035, hat_open: 0.25, hat_tone: 0.8, hat_hz: 7500.0, hat_g: 0.11, crash_g: 0.1, tom_g: 0.25, perc_g: 0.12, sn_rev: 0.15 },
+        4 => Kit { kick: [fe, 140.0, 0.04, 0.3, 0.08, 1.4], kick_g: 0.36, sn: [220.0, 0.06, 0.15, 0.72, 2000.0, 0.0], sn_g: 0.26, clap_g: 0.0, hat_dec: 0.035, hat_open: 0.25, hat_tone: 0.8, hat_hz: 7500.0, hat_g: 0.11, crash_g: 0.1, tom_g: 0.25, perc_g: 0.12, sn_rev: 0.15, tom_f: 2.0, tom_dec: 0.32 },
         // boss
-        5 => Kit { kick: [fe, 240.0, 0.026, 0.38, 0.32, 2.2], kick_g: 0.42, sn: [185.0, 0.1, 0.24, 0.65, 1400.0, 1.0], sn_g: 0.34, clap_g: 0.22, hat_dec: 0.045, hat_open: 0.3, hat_tone: 1.1, hat_hz: 10500.0, hat_g: 0.18, crash_g: 0.18, tom_g: 0.38, perc_g: 0.2, sn_rev: 0.22 },
+        5 => Kit { kick: [fe, 240.0, 0.026, 0.38, 0.32, 2.2], kick_g: 0.42, sn: [185.0, 0.1, 0.24, 0.65, 1400.0, 1.0], sn_g: 0.34, clap_g: 0.22, hat_dec: 0.045, hat_open: 0.3, hat_tone: 1.1, hat_hz: 10500.0, hat_g: 0.18, crash_g: 0.18, tom_g: 0.38, perc_g: 0.2, sn_rev: 0.22, tom_f: 2.0, tom_dec: 0.32 },
+        6..=10 => kit_x(id, fe),
         // 909
-        _ => Kit { kick: [fe, 230.0, 0.026, 0.3, 0.3, 1.8], kick_g: 0.4, sn: [190.0, 0.09, 0.2, 0.62, 1500.0, 0.0], sn_g: 0.36, clap_g: 0.0, hat_dec: 0.045, hat_open: 0.32, hat_tone: 1.0, hat_hz: 10000.0, hat_g: 0.2, crash_g: 0.18, tom_g: 0.32, perc_g: 0.2, sn_rev: 0.18 },
+        _ => Kit { kick: [fe, 230.0, 0.026, 0.3, 0.3, 1.8], kick_g: 0.4, sn: [190.0, 0.09, 0.2, 0.62, 1500.0, 0.0], sn_g: 0.36, clap_g: 0.0, hat_dec: 0.045, hat_open: 0.32, hat_tone: 1.0, hat_hz: 10000.0, hat_g: 0.2, crash_g: 0.18, tom_g: 0.32, perc_g: 0.2, sn_rev: 0.18, tom_f: 2.0, tom_dec: 0.32 },
     }
 }
 
@@ -286,7 +305,7 @@ impl Comp {
         self.on = true;
         self.dying = false;
         self.scene = scene;
-        self.sector = sector.min(4);
+        self.sector = sector.min(9);
         self.seed = seed;
         self.dream = false;
         self.gain = 0.0;
@@ -342,6 +361,10 @@ impl Comp {
 
     fn setup_game(&mut self, rng: &mut Rng, boss: bool, kit_id: &mut u8) {
         let s = self.sector as usize;
+        if s >= 5 {
+            self.setup_game_x(rng, boss, kit_id);
+            return;
+        }
         const TONICS: [[i32; 4]; 5] = [[9, 11, 7, 4], [2, 4, 1, 6], [4, 5, 2, 1], [6, 7, 9, 11], [0, 2, 3, 5]];
         self.tonic = TONICS[s][rng.int(4) as usize];
         let base = if boss { [132.0, 128.0, 130.0, 140.0, 134.0][s] } else { [122.0, 118.0, 120.0, 124.0, 120.0][s] };
@@ -618,8 +641,12 @@ impl Comp {
     }
 
     fn write_melodies(&mut self, rng: &mut Rng) {
-        let slow = matches!(self.style.profile, PR_TITRE | PR_CALM | PR_DRONE);
-        let (a, b, rha, rhb) = if slow {
+        let slow = matches!(self.style.profile, PR_TITRE | PR_CALM | PR_DRONE) || self.style.mel_rh == 2;
+        let (a, b, rha, rhb) = if self.style.mel_rh == 1 {
+            let a = rng.int(4) as usize;
+            let b = (a + 1 + rng.int(3) as usize) % 4;
+            (a, b, RH_EPIC[a], RH_EPIC[b])
+        } else if slow {
             let a = rng.int(5) as usize;
             let b = (a + 1 + rng.int(4) as usize) % 5;
             (a, b, RH_SLOW[a], RH_SLOW[b])
@@ -659,8 +686,14 @@ impl Comp {
     }
 
     fn refresh_variation(&mut self) {
-        let slow = matches!(self.style.profile, PR_TITRE | PR_CALM | PR_DRONE);
-        let rh = if slow { RH_SLOW[self.rh_a as usize % 5] } else { RH_FAST[self.rh_a as usize % 8] };
+        let slow = matches!(self.style.profile, PR_TITRE | PR_CALM | PR_DRONE) || self.style.mel_rh == 2;
+        let rh = if self.style.mel_rh == 1 {
+            RH_EPIC[self.rh_a as usize % 4]
+        } else if slow {
+            RH_SLOW[self.rh_a as usize % 5]
+        } else {
+            RH_FAST[self.rh_a as usize % 8]
+        };
         let mut rng = self.rng;
         let ca = self.con_a;
         self.mel[1] = write_section(&mut rng, &SecSpec { rhythm: rh, contour: &ca, prog: &self.progs[0], bpc: self.bpc, mode: &self.mode, tonic: self.tonic, anchor: self.anchor_a, seq: self.seq_a, ornament: true });
@@ -819,6 +852,9 @@ impl Comp {
                 l.bells = true;
             }
         }
+        if self.style.sx != 0 {
+            self.layers_x(&mut l, tier);
+        }
         if self.dream {
             l.kick = 0;
             l.snare = false;
@@ -921,6 +957,9 @@ impl Comp {
             self.melody(pool, owner, s);
             self.bells(pool, owner, s);
             self.stabs(pool, owner, s);
+            if self.style.sx != 0 {
+                self.extras(pool, owner, s);
+            }
             if self.scene == SC_DEFAITE {
                 self.drone_bells(pool, owner, s);
             }
@@ -1027,7 +1066,7 @@ impl Comp {
     }
 
     fn crash(&mut self, pool: &mut Pool, owner: u8, vel: f32) {
-        let dec = if self.style.groove == GR_CINE { 2.2 } else { 1.6 };
+        let dec = if self.style.groove == GR_CINE || self.style.groove == GR_EPIC { 2.2 } else { 1.6 };
         pool.drum(owner, T_CRASH, 2, K_CRASH, vel * self.kit.crash_g, 0.15, &[dec, 1.0, 0.0, 0.0, 0.0, 0.0]);
     }
 
@@ -1068,7 +1107,10 @@ impl Comp {
 
     fn texture(&mut self, pool: &mut Pool, owner: u8) {
         let want = self.layers.tex && self.style.tex != 0;
-        if want && !self.tex_on {
+        if want && !self.tex_on && self.style.sx != 0 {
+            self.texture_x(pool, owner);
+            self.tex_on = true;
+        } else if want && !self.tex_on {
             if self.style.tex == K_CRACKLE {
                 pool.drum(owner, T_TEX, 1, K_CRACKLE, 0.3, 0.0, &[9.0, 0.05, 0.0, 0.0, 0.0, 0.0]);
             } else {
@@ -1085,6 +1127,10 @@ impl Comp {
     // ------------------------------------------------------------ drums
 
     fn drums(&mut self, pool: &mut Pool, owner: u8, s: u8) {
+        if self.style.sx != 0 {
+            self.drums_x(pool, owner, s);
+            return;
+        }
         let l = self.layers;
         let g = self.style.groove;
         let tier = self.tier;
@@ -1272,7 +1318,8 @@ impl Comp {
             run += 1;
         }
         let gate = if ties > 0 { ((ties + 1) as f32 + 0.25) * self.spb } else { (run.min(2) as f32) * self.spb * 0.55 };
-        let root = self.bass_note(self.chord.0 as i32);
+        // Les Glaces: a tonic pedal under the moving chords until the drop
+        let root = if self.pedal() { self.bass_note(0) } else { self.bass_note(self.chord.0 as i32) };
         let note = match c {
             b'O' => root + 12,
             b'F' => root + 7,
@@ -1381,8 +1428,8 @@ impl Comp {
                 let seg = at / 32;
                 if seg == 0 || seg == 2 {
                     let hp = self.style.hook;
-                    let up = if hp == P_BELL && p + 12.0 <= 86.0 { 12.0 } else { 0.0 };
-                    let g = if hp == P_BRASS { gate } else { gate.min((self.spb * 3.0) as i32) };
+                    let up = if (hp == P_BELL || hp_bell(hp)) && p + 12.0 <= 86.0 { 12.0 } else { 0.0 };
+                    let g = if hp == P_BRASS || hp_held(hp) { gate } else { gate.min((self.spb * 3.0) as i32) };
                     pool.synth(owner, T_HOOK, 4, hp, p + up, 0.8, g, if i % 2 == 0 { -0.2 } else { 0.2 }, self.bright(), 0.0);
                 }
             }
@@ -1405,7 +1452,9 @@ impl Comp {
         let pick = [1usize, 2, 3, 2][self.rng.int(4) as usize] % k;
         let pan = self.rng.bi() * 0.5;
         let vel = if first { 0.75 } else { 0.5 };
-        pool.synth(owner, T_BELL, 6, self.style.bell, tones[pick] as f32, vel, (self.spb * 6.0) as i32, pan, 1.0, 0.0);
+        // Le Cimetière: the music box is slightly out of tune
+        let det = if self.style.sx == X_GHOST { self.rng.bi() * 0.16 } else { 0.0 };
+        pool.synth(owner, T_BELL, 6, self.style.bell, tones[pick] as f32 + det, vel, (self.spb * 6.0) as i32, pan, 1.0, 0.0);
     }
 
     fn drone_bells(&mut self, pool: &mut Pool, owner: u8, s: u8) {
@@ -1421,11 +1470,15 @@ impl Comp {
 
     fn stabs(&mut self, pool: &mut Pool, owner: u8, s: u8) {
         let l = self.layers;
+        if self.style.sx == X_FORGE && l.stabs {
+            self.riff(pool, owner, s);
+            return;
+        }
         if !l.stabs || self.style.stab_mask & (1u16 << s) == 0 || self.nv == 0 {
             return;
         }
         let p = self.style.stab;
-        let len = if p == P_BRASS { 3.5 } else if p == P_EPIANO { if s == 0 { 5.5 } else { 3.5 } } else { 1.5 };
+        let len = if p == P_BRASS { 3.5 } else if p == P_EPIANO { if s == 0 { 5.5 } else { 3.5 } } else if self.style.sx != 0 { stab_len(p) } else { 1.5 };
         let gate = (self.spb * len) as i32;
         let up = if p == P_EPIANO { 0 } else { 12 };
         let vel = ACC[s as usize] * 0.3 + 0.7;

@@ -25,8 +25,14 @@ pub const Q_M9: u8 = 10;
 pub const Q_MAJ9: u8 = 11;
 pub const Q_DOM9: u8 = 12;
 pub const Q_DIM: u8 = 13;
+pub const Q_MMAJ7: u8 = 14;
+pub const Q_M6: u8 = 15;
+pub const Q_DIM7: u8 = 16;
+pub const Q_AUG: u8 = 17;
+pub const Q_MAJ7S11: u8 = 18;
+pub const Q_7SUS4: u8 = 19;
 
-pub static QUAL: [&[i8]; 14] = [
+pub static QUAL: [&[i8]; 20] = [
     &[0, 3, 7],
     &[0, 4, 7],
     &[0, 3, 7, 10],
@@ -41,6 +47,12 @@ pub static QUAL: [&[i8]; 14] = [
     &[0, 4, 7, 11, 14],
     &[0, 4, 7, 10, 14],
     &[0, 3, 6],
+    &[0, 3, 7, 11],
+    &[0, 3, 7, 9],
+    &[0, 3, 6, 9],
+    &[0, 4, 8],
+    &[0, 4, 7, 11, 18],
+    &[0, 5, 7, 10],
 ];
 
 /// (root in semitones above the tonic, quality)
@@ -117,6 +129,118 @@ pub static P_LOFI: [Prog; 3] = [
 pub static P_DRONE: [Prog; 2] = [
     [(0, Q_MADD9), (8, Q_MAJ7), (5, Q_M7), (0, Q_MIN)], // i VI iv i
     [(0, Q_MADD9), (3, Q_MAJ7), (8, Q_MAJ7), (0, Q_MIN)],
+];
+
+// ---------------------------------------------------------------- sectors 5..9
+// --- Les Glaces: cold minor, major sevenths and the Lydian sixth (maj7#11) over a tonic pedal
+pub static P_ICE: [Prog; 4] = [
+    [(0, Q_MADD9), (8, Q_MAJ7S11), (0, Q_MADD9), (8, Q_MAJ7S11)], // i bVImaj7#11 vamp
+    [(0, Q_M9), (10, Q_ADD9), (8, Q_MAJ7S11), (7, Q_M7)],         // i9 bVII bVImaj7#11 v7
+    [(8, Q_MAJ7), (3, Q_MAJ7), (10, Q_ADD9), (5, Q_M9)],          // bVI bIII bVII iv9
+    [(0, Q_MADD9), (3, Q_MAJ7), (8, Q_MAJ7S11), (10, Q_SUS2)],    // i bIII bVI bVIIsus2
+];
+pub static P_ICE_B: [Prog; 3] = [
+    [(5, Q_M9), (8, Q_MAJ7S11), (3, Q_MAJ7), (10, Q_SUS4)],    // iv9 bVI bIII bVIIsus4
+    [(8, Q_MAJ7S11), (10, Q_ADD9), (7, Q_M7), (0, Q_MADD9)],   // bVI bVII v i
+    [(3, Q_MAJ7), (7, Q_M7), (8, Q_MAJ7S11), (10, Q_7SUS4)],   // bIII v bVI bVII7sus4
+];
+// boss: harmonic minor, the minor-major seventh and the augmented third: cold menace
+pub static P_ICE_BOSS: [Prog; 3] = [
+    [(0, Q_MMAJ7), (8, Q_MAJ7), (0, Q_MMAJ7), (7, Q_MAJ)], // i(maj7) bVImaj7 i(maj7) V
+    [(0, Q_MIN), (3, Q_AUG), (8, Q_MAJ7), (7, Q_SUS4)],    // i bIII+ bVImaj7 Vsus4
+    [(0, Q_MMAJ7), (5, Q_M9), (3, Q_AUG), (7, Q_MAJ)],     // i(maj7) iv9 bIII+ V
+];
+pub static P_ICE_BOSS_B: [Prog; 2] = [
+    [(8, Q_MAJ7), (5, Q_MIN), (11, Q_DIM7), (7, Q_MAJ)],    // bVImaj7 iv vii°7 V
+    [(5, Q_M9), (3, Q_AUG), (8, Q_MAJ7S11), (7, Q_DOM7)],   // iv9 bIII+ bVImaj7#11 V7
+];
+// --- La Forge: power chords, the flat second and the tritone
+pub static P_FORGE: [Prog; 4] = [
+    [(0, Q_POW), (8, Q_POW), (10, Q_POW), (0, Q_POW)], // i5 bVI5 bVII5 i5
+    [(0, Q_POW), (1, Q_POW), (0, Q_POW), (6, Q_POW)],  // i5 bII5 i5 bV5
+    [(0, Q_POW), (3, Q_POW), (5, Q_POW), (1, Q_POW)],  // i5 bIII5 iv5 bII5
+    [(0, Q_MIN), (8, Q_MAJ), (5, Q_MIN), (6, Q_POW)],  // i bVI iv bV5
+];
+pub static P_FORGE_B: [Prog; 3] = [
+    [(8, Q_MAJ), (10, Q_MAJ), (5, Q_MIN), (7, Q_MAJ)], // bVI bVII iv V
+    [(5, Q_POW), (6, Q_POW), (8, Q_POW), (7, Q_POW)],  // iv5 bV5 bVI5 V5: the chromatic climb
+    [(3, Q_MAJ), (1, Q_MAJ), (0, Q_POW), (7, Q_POW)],  // bIII bII i5 V5
+];
+// boss (Le Titan): harmonic minor, hammered
+pub static P_FORGE_BOSS: [Prog; 3] = [
+    [(0, Q_POW), (1, Q_MAJ), (7, Q_MAJ), (0, Q_POW)],  // i5 bII V i5
+    [(0, Q_MIN), (6, Q_POW), (5, Q_MIN), (7, Q_DOM7)], // i bV5 iv V7
+    [(0, Q_POW), (8, Q_POW), (1, Q_POW), (7, Q_POW)],  // i5 bVI5 bII5 V5
+];
+pub static P_FORGE_BOSS_B: [Prog; 2] = [
+    [(8, Q_MAJ), (1, Q_MAJ), (11, Q_DIM7), (7, Q_MAJ)], // bVI bII vii°7 V
+    [(5, Q_MIN), (6, Q_POW), (8, Q_MAJ), (7, Q_MAJ)],   // iv bV5 bVI V
+];
+// --- Le Cimetière: the line cliché (i, i(maj7), i7, i6), the minor mediant, diminished sevenths
+pub static P_GHOST: [Prog; 3] = [
+    [(0, Q_MIN), (0, Q_MMAJ7), (0, Q_M7), (0, Q_M6)],    // i i(maj7) i7 i6
+    [(0, Q_MIN), (8, Q_MIN), (5, Q_MIN), (7, Q_MAJ)],    // i bvi iv V
+    [(0, Q_MIN), (11, Q_DIM7), (0, Q_MIN), (8, Q_MAJ7)], // i vii°7 i bVImaj7
+];
+pub static P_GHOST_B: [Prog; 3] = [
+    [(8, Q_MAJ), (1, Q_MAJ), (5, Q_MIN), (7, Q_DOM7)],   // bVI bII iv V7
+    [(5, Q_M6), (0, Q_MIN), (2, Q_DIM), (7, Q_MAJ)],     // iv6 i ii° V
+    [(8, Q_MAJ7), (5, Q_M7), (11, Q_DIM7), (7, Q_MAJ)],  // bVImaj7 iv7 vii°7 V
+];
+// boss (the ghost battleship): harmonic minor, diminished and Neapolitan
+pub static P_GHOST_BOSS: [Prog; 3] = [
+    [(0, Q_MIN), (11, Q_DIM7), (0, Q_MIN), (1, Q_MAJ)],  // i vii°7 i bII
+    [(0, Q_MIN), (0, Q_MMAJ7), (0, Q_M7), (7, Q_MAJ)],   // the cliché, cut short by V
+    [(0, Q_MIN), (8, Q_MIN), (1, Q_MAJ), (7, Q_MAJ)],    // i bvi bII V
+];
+pub static P_GHOST_BOSS_B: [Prog; 2] = [
+    [(8, Q_MAJ), (1, Q_MAJ), (7, Q_MAJ), (7, Q_DOM7)],   // bVI bII V V7
+    [(5, Q_MIN), (8, Q_MIN), (11, Q_DIM7), (7, Q_MAJ)],  // iv bvi vii°7 V
+];
+// --- La Tempête: Phrygian, the flat second at every turn
+pub static P_STORM: [Prog; 4] = [
+    [(0, Q_MIN), (1, Q_MAJ), (3, Q_MAJ), (1, Q_MAJ)],     // i bII bIII bII
+    [(0, Q_MIN), (10, Q_MIN), (8, Q_MAJ), (1, Q_MAJ)],    // i bvii bVI bII
+    [(0, Q_MADD9), (8, Q_MAJ), (1, Q_ADD9), (0, Q_MIN)],  // i bVI bII i
+    [(0, Q_MIN), (5, Q_MIN), (1, Q_MAJ7), (0, Q_MIN)],    // i iv bIImaj7 i
+];
+pub static P_STORM_B: [Prog; 2] = [
+    [(8, Q_MAJ), (10, Q_MIN), (1, Q_MAJ), (3, Q_MAJ)],    // bVI bvii bII bIII
+    [(5, Q_MIN), (8, Q_MAJ), (1, Q_MAJ), (0, Q_SUS4)],    // iv bVI bII isus4
+];
+// boss: harmonic minor, Phrygian-dominant drama
+pub static P_STORM_BOSS: [Prog; 3] = [
+    [(0, Q_MIN), (1, Q_MAJ), (7, Q_MAJ), (7, Q_DOM7)],    // i bII V V7
+    [(0, Q_MIN), (8, Q_MAJ), (1, Q_MAJ), (11, Q_DIM7)],   // i bVI bII vii°7
+    [(0, Q_MIN), (3, Q_AUG), (8, Q_MAJ), (7, Q_MAJ)],     // i bIII+ bVI V
+];
+pub static P_STORM_BOSS_B: [Prog; 2] = [
+    [(5, Q_MIN), (1, Q_MAJ), (8, Q_MAJ), (7, Q_MAJ)],     // iv bII bVI V
+    [(1, Q_MAJ), (0, Q_MIN), (11, Q_DIM7), (7, Q_DOM7)],  // bII i vii°7 V7
+];
+// --- Le Néant: heroic but tragic; the major fourth (hope) inside the minor, two bars per chord
+pub static P_VOID: [Prog; 4] = [
+    [(0, Q_MIN), (10, Q_MAJ), (8, Q_MAJ), (5, Q_MAJ)],    // i bVII bVI IV
+    [(0, Q_MIN), (5, Q_MIN), (8, Q_MAJ), (10, Q_SUS4)],   // i iv bVI bVIIsus4
+    [(0, Q_MADD9), (3, Q_MAJ), (10, Q_MAJ), (5, Q_MAJ)],  // i bIII bVII IV
+    [(0, Q_MIN), (8, Q_MAJ7), (3, Q_MAJ), (7, Q_SUS4)],   // i bVI bIII Vsus4
+];
+pub static P_VOID_B: [Prog; 3] = [
+    [(8, Q_MAJ), (3, Q_MAJ), (10, Q_MAJ), (5, Q_MAJ)],    // bVI bIII bVII IV: the heroic lift
+    [(5, Q_MIN), (8, Q_MAJ), (10, Q_MAJ), (7, Q_MAJ)],    // iv bVI bVII V: the tragic dominant
+    [(3, Q_MAJ), (10, Q_MAJ), (8, Q_MAJ), (7, Q_SUS4)],   // bIII bVII bVI Vsus4
+];
+// boss (L'Architecte, the final boss): harmonic minor, Neapolitan and the minor mediant
+pub static P_VOID_BOSS: [Prog; 4] = [
+    [(0, Q_MIN), (8, Q_MAJ), (1, Q_MAJ), (7, Q_MAJ)],     // i bVI bII V
+    [(0, Q_MIN), (3, Q_AUG), (5, Q_MIN), (7, Q_MAJ)],     // i bIII+ iv V
+    [(0, Q_MIN), (8, Q_MIN), (0, Q_MIN), (7, Q_MAJ)],     // i bvi i V
+    [(0, Q_MIN), (11, Q_DIM7), (8, Q_MAJ), (7, Q_DOM7)],  // i vii°7 bVI V7
+];
+pub static P_VOID_BOSS_B: [Prog; 3] = [
+    [(8, Q_MAJ), (1, Q_MAJ), (3, Q_MAJ), (7, Q_MAJ)],     // bVI bII bIII V
+    [(5, Q_MIN), (1, Q_MAJ), (11, Q_DIM7), (7, Q_MAJ)],   // iv bII vii°7 V
+    [(8, Q_MAJ), (10, Q_MAJ), (0, Q_MIN), (7, Q_SUS4)],   // bVI bVII i Vsus4: the last hope
 ];
 
 #[inline]
@@ -357,6 +481,14 @@ pub static RH_SLOW: [&[(u8, u8)]; 5] = [
     &[(0, 4), (4, 4), (8, 4), (12, 4), (16, 16)],
     &[(4, 4), (8, 4), (12, 4), (16, 6), (22, 2), (24, 8)],
     &[(0, 12), (12, 2), (14, 2), (16, 8), (24, 8)],
+];
+
+/// Anthemic two-bar rhythms (Le Néant): long notes and dotted, heroic pickups.
+pub static RH_EPIC: [&[(u8, u8)]; 4] = [
+    &[(0, 6), (6, 2), (8, 8), (16, 6), (22, 2), (24, 8)],
+    &[(0, 4), (4, 4), (8, 4), (12, 4), (16, 12), (28, 4)],
+    &[(0, 8), (8, 4), (12, 4), (16, 8), (24, 8)],
+    &[(0, 3), (3, 3), (6, 2), (8, 8), (16, 3), (19, 3), (22, 2), (24, 8)],
 ];
 
 /// Scale-degree contour for `n` notes: an arch (rise then fall), mostly steps, leaps recovered.

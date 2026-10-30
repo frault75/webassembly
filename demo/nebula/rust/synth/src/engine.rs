@@ -42,6 +42,9 @@ pub struct Pend {
     pub gate: i32,
     pub pan: f32,
     pub bright: f32,
+    /// 0: a synth note (patch); otherwise a drum of this kind with parameters `dp`.
+    pub kind: u8,
+    pub dp: [f32; 6],
 }
 
 pub const NLOG: usize = 4096;
@@ -160,7 +163,18 @@ impl Pool {
     pub fn later(&mut self, delay: u32, owner: u8, track: u8, max: u8, patch: u8, note: f32, vel: f32, gate: i32, pan: f32, bright: f32) {
         for p in self.pend.iter_mut() {
             if !p.used {
-                *p = Pend { used: true, at: self.now + delay as u64, owner, track, max, patch, note, vel, gate, pan, bright };
+                *p = Pend { used: true, at: self.now + delay as u64, owner, track, max, patch, note, vel, gate, pan, bright, kind: 0, dp: [0.0; 6] };
+                return;
+            }
+        }
+    }
+
+    /// A drum hit `delay` samples from now (rolls and stutters faster than the 16th grid).
+    #[allow(clippy::too_many_arguments)]
+    pub fn later_drum(&mut self, delay: u32, owner: u8, track: u8, max: u8, kind: u8, vel: f32, pan: f32, p: &[f32; 6]) {
+        for e in self.pend.iter_mut() {
+            if !e.used {
+                *e = Pend { used: true, at: self.now + delay as u64, owner, track, max, patch: 0, note: 0.0, vel, gate: 0, pan, bright: 0.0, kind, dp: *p };
                 return;
             }
         }
@@ -380,7 +394,7 @@ impl Engine {
             return;
         }
         let scene = scene as u8;
-        let sector = sector.clamp(0, 4) as u8;
+        let sector = sector.clamp(0, 9) as u8;
         if self.main >= 0 {
             let c = &mut self.comps[self.main as usize];
             if c.on && !c.dying {
@@ -688,7 +702,11 @@ impl Engine {
                 if p.used && p.at <= self.now {
                     self.pool.pend[pi].used = false;
                     if (p.owner as usize) < NC && self.comps[p.owner as usize].on {
-                        self.pool.synth(p.owner, p.track, p.max, p.patch, p.note, p.vel, p.gate, p.pan, p.bright, 0.0);
+                        if p.kind != 0 {
+                            self.pool.drum(p.owner, p.track, p.max, p.kind, p.vel, p.pan, &p.dp);
+                        } else {
+                            self.pool.synth(p.owner, p.track, p.max, p.patch, p.note, p.vel, p.gate, p.pan, p.bright, 0.0);
+                        }
                     }
                 }
             }
