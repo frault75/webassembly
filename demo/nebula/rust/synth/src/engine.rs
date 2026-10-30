@@ -326,6 +326,8 @@ pub struct Engine {
     pub parent: i32,
     /// Debug: tracks (bit = track index) that are rendered but not heard.
     pub mute: u32,
+    /// Motifs the ending recalls: the title's and the last Néant sector's (secteur 9).
+    pub mot: [Motif; 2],
 }
 
 impl Engine {
@@ -381,7 +383,7 @@ impl Engine {
 
     pub fn set_music(&mut self, scene: i32, sector: i32, seed: u32) {
         let sr = self.sr;
-        if scene < 0 || scene > 6 {
+        if scene < 0 || scene > SC_FIN as i32 {
             for (i, c) in self.comps.iter_mut().enumerate() {
                 if c.on && !c.dying {
                     c.dying = true;
@@ -413,7 +415,7 @@ impl Engine {
         }
         let sting = scene == SC_VICTOIRE || scene == SC_DEFAITE;
         let inherit = if self.main >= 0 && self.comps[self.main as usize].on { self.comps[self.main as usize].tonic } else { -1 };
-        let fade = if sting { 0.35 } else { 1.5 };
+        let fade = if sting { 0.35 } else if scene == SC_FIN { 3.0 } else { 1.5 };
         for c in self.comps.iter_mut() {
             if c.on && !c.dying {
                 c.dying = true;
@@ -442,7 +444,13 @@ impl Engine {
         self.age = self.age.wrapping_add(1);
         let real = if scene == SC_CHOIX { SC_SECTEUR } else { scene };
         let c = &mut self.comps[slot];
+        c.fin_mot = self.mot;
         c.start(real, sector, seed, inherit, sr, self.age);
+        if real == SC_TITRE {
+            self.mot[0] = c.motif();
+        } else if real == SC_SECTEUR && sector == 9 {
+            self.mot[1] = c.motif();
+        }
         c.dream = scene == SC_CHOIX;
         c.inten = self.inten;
         c.gain = if sting { 1.0 } else { 0.0 };

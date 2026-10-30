@@ -11,6 +11,10 @@ use crate::voice::*;
 /// Sectors 5..9 (Les Glaces, La Forge, Le Cimetière, La Tempête, Le Néant).
 mod sectors;
 use sectors::*;
+/// The ending ("fin").
+mod fin;
+use fin::*;
+pub use fin::Motif;
 
 pub const SC_TITRE: u8 = 0;
 pub const SC_SECTEUR: u8 = 1;
@@ -19,7 +23,8 @@ pub const SC_CHOIX: u8 = 3;
 pub const SC_VICTOIRE: u8 = 4;
 pub const SC_DEFAITE: u8 = 5;
 pub const SC_HANGAR: u8 = 6;
-pub const SCENE_NAMES: [&str; 7] = ["titre", "secteur", "boss", "choix", "victoire", "defaite", "hangar"];
+pub const SC_FIN: u8 = 7;
+pub const SCENE_NAMES: [&str; 8] = ["titre", "secteur", "boss", "choix", "victoire", "defaite", "hangar", "fin"];
 
 // profiles: how the arrangement is driven
 pub const PR_GAME: u8 = 0;
@@ -28,6 +33,7 @@ pub const PR_TITRE: u8 = 2;
 pub const PR_HANGAR: u8 = 3;
 pub const PR_CALM: u8 = 4;
 pub const PR_DRONE: u8 = 5;
+pub const PR_FIN: u8 = 6;
 
 // tracks
 pub const T_PAD: u8 = 0;
@@ -298,6 +304,14 @@ pub struct Comp {
     /// Arrangement level: quieter in the sparse tiers so that the drop really lands.
     pub lvl: f32,
     pub lvl_t: f32,
+    /// "fin": motifs to recall (title, final sector), set by the engine before start().
+    pub fin_mot: [Motif; 2],
+    /// "fin": melody slot of the current section (NONE: none), first segment, section index.
+    pub fin_mi: u8,
+    pub fin_seg0: u8,
+    pub fin_k: u32,
+    /// "fin": lead level of the current section.
+    pub fin_lv: f32,
 }
 
 impl Comp {
@@ -342,12 +356,16 @@ impl Comp {
         self.lvl_t = 0.6;
         let mut rng = Rng::new(seed.wrapping_mul(0x9e37_79b1) ^ ((scene as u32) << 20) ^ ((self.sector as u32) << 12));
         let mut k = 0;
+        if scene == SC_FIN {
+            self.fin_prepare(seed, sr);
+        }
         match scene {
             SC_TITRE => self.setup_titre(&mut rng, &mut k),
             SC_BOSS => self.setup_game(&mut rng, true, &mut k),
             SC_VICTOIRE => self.setup_victoire(&mut rng, inherit, &mut k),
             SC_DEFAITE => self.setup_defaite(&mut rng, inherit, &mut k),
             SC_HANGAR => self.setup_hangar(&mut rng, &mut k),
+            SC_FIN => self.setup_fin(&mut rng, inherit, &mut k),
             _ => self.setup_game(&mut rng, false, &mut k),
         }
         self.kit = kit(k, self.tonic);
@@ -686,6 +704,9 @@ impl Comp {
     }
 
     fn refresh_variation(&mut self) {
+        if self.scene == SC_FIN {
+            return; // "fin" writes its melodies section by section
+        }
         let slow = matches!(self.style.profile, PR_TITRE | PR_CALM | PR_DRONE) || self.style.mel_rh == 2;
         let rh = if self.style.mel_rh == 1 {
             RH_EPIC[self.rh_a as usize % 4]
@@ -729,7 +750,7 @@ impl Comp {
     // ------------------------------------------------------------ arrangement
 
     fn auto_profile(&self) -> bool {
-        matches!(self.style.profile, PR_TITRE | PR_HANGAR | PR_CALM | PR_DRONE)
+        matches!(self.style.profile, PR_TITRE | PR_HANGAR | PR_CALM | PR_DRONE | PR_FIN)
     }
 
     fn auto_tier(&self) -> u8 {
@@ -757,6 +778,7 @@ impl Comp {
                     [1, 1, 0, 1][i]
                 }
             }
+            PR_FIN => self.fin_tier(),
             _ => 0,
         }
     }
@@ -846,6 +868,7 @@ impl Comp {
                 l.bass = if tier >= 1 { 1 } else { 0 };
                 l.hook = tier >= 1;
             }
+            PR_FIN => l = self.fin_layers(),
             _ => {
                 l.bass = 1;
                 l.tex = true;
@@ -881,6 +904,7 @@ impl Comp {
         g * match self.style.profile {
             PR_GAME | PR_BOSS => [0.56, 0.71, 0.89, 1.0][t],
             PR_DRONE => 0.8,
+            PR_FIN => [0.6, 0.75, 0.9, 1.0][t],
             _ => [0.78, 0.86, 0.94, 1.0][t],
         }
     }
@@ -1016,6 +1040,9 @@ impl Comp {
                 self.refresh_variation();
             }
             section_start = self.bar_in == 0;
+            if self.scene == SC_FIN && section_start {
+                self.fin_section(pool, owner, sb / 8);
+            }
             if self.auto_profile() {
                 self.tier = self.auto_tier();
             }
@@ -1032,6 +1059,9 @@ impl Comp {
         }
         if self.dream {
             ct = 0.7;
+        }
+        if self.scene == SC_FIN {
+            ct = self.fin_cut(ct);
         }
         self.ctarget = ct;
         // phrase-end fills
@@ -1053,7 +1083,7 @@ impl Comp {
             }
         }
         let drums = l.kick > 0 || l.snare;
-        if drums && sbar >= 0 && (section_start || drop_entry) && !self.dream {
+        if drums && sbar >= 0 && (section_start || drop_entry) && !self.dream && !(self.scene == SC_FIN && self.tier < 2) {
             self.crash(pool, owner, if drop_entry { 1.0 } else { 0.8 });
         }
         if drop_entry && !self.dream {
@@ -1338,7 +1368,7 @@ impl Comp {
         };
         // dense patterns (rolling, gallop, pulse) play softer per note
         let dense = pat.iter().filter(|&&c| c != b'.' && c != b'-').count() >= 10;
-        let vel = (ACC[s as usize] * 0.25 + 0.75) * if dense { 0.72 } else { 1.0 } * if self.style.profile == PR_DRONE { 0.6 } else { 1.0 };
+        let vel = (ACC[s as usize] * 0.25 + 0.75) * if dense { 0.72 } else { 1.0 } * if self.style.profile == PR_DRONE { 0.6 } else if self.style.profile == PR_FIN { 0.6 } else { 1.0 };
         let mut bright = self.bright();
         if l.bass >= 4 {
             bright *= 1.3;
@@ -1407,11 +1437,18 @@ impl Comp {
             return;
         }
         let at = self.bar_in as u32 * 16 + s as u32;
-        let mi = self.mel_index();
+        let (mi, seg0) = if self.scene == SC_FIN {
+            if self.fin_mi == NONE {
+                return;
+            }
+            (self.fin_mi as usize, self.fin_seg0 as u32)
+        } else {
+            (self.mel_index(), 0)
+        };
         let n = self.mel[mi].n as usize;
         for i in 0..n {
             let note = self.mel[mi].notes[i];
-            if note.st as u32 != at {
+            if note.st as u32 != at || at / 32 < seg0 {
                 continue;
             }
             let gate = (note.len as f32 * self.spb * 0.92) as i32;
@@ -1420,7 +1457,8 @@ impl Comp {
                 pool.choke(owner, T_LEAD);
                 let from = self.last_lead;
                 let b = self.bright();
-                pool.synth(owner, T_LEAD, 2, self.style.lead, p, 0.95, gate, 0.0, b, from);
+                let lv = if self.scene == SC_FIN { self.fin_lv } else { 0.95 };
+                pool.synth(owner, T_LEAD, 2, self.style.lead, p, lv, gate, 0.0, b, from);
                 if self.style.lead2 {
                     pool.choke(owner, T_LEAD2);
                     pool.synth(owner, T_LEAD2, 2, self.style.lead, p - 12.0, 0.55, gate, 0.0, b * 0.8, from - 12.0);
@@ -1485,7 +1523,7 @@ impl Comp {
         let vel = ACC[s as usize] * 0.3 + 0.7;
         let b = self.bright();
         // sectors 5..9: a new stab cuts the tail of the last one (polyphony)
-        let maxv = if self.style.sx != 0 { 4 } else { 10 };
+        let maxv = if self.style.sx != 0 && p != P_EPIANO { 4 } else { 10 };
         for i in 0..self.nv {
             let n = self.voicing[i] + up;
             pool.synth(owner, T_STAB, maxv, p, n as f32, vel, gate, 0.0, b, 0.0);

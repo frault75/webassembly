@@ -712,6 +712,10 @@ pub fn render_synth(v: &mut Voice, c: &Rc, tl: &mut [f32; BLK], tr: &mut [f32; B
                     let mo = sin2pi(pc) * ie + sin2pi(pt) * te;
                     ie = fl + (ie - fl) * ico;
                     te *= tco;
+                    // the tine envelope would stay stuck at the smallest subnormal float
+                    if te < 1e-30 {
+                        te = 0.0;
+                    }
                     let s = sin2pi(pc + mo);
                     ra[j] = s * (1.0 - trem);
                     rb[j] = s * (1.0 + trem);
@@ -1319,6 +1323,9 @@ pub fn render_drum(v: &mut Voice, c: &Rc, tl: &mut [f32; BLK], tr: &mut [f32; BL
                 }
                 let click = ce;
                 ce *= 0.8;
+                if abs(ce) < 1e-30 {
+                    ce = 0.0;
+                }
                 let hl = v.f[0].lp(noise(&mut v.rng), &fc) * hiss;
                 let hr = v.f[1].lp(noise(&mut v.rng2), &fc2) * hiss;
                 tl[i] = (hl + click * 0.35) * e;

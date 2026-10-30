@@ -30,7 +30,7 @@ const PC_CHIME: u8 = 5;
 const PC_HAMMER: u8 = 6;
 const PC_CREAK: u8 = 7;
 const PC_ZAP: u8 = 8;
-const PC_TAIKO: u8 = 9;
+pub const PC_TAIKO: u8 = 9;
 
 /// One-off events (hammer blows, thunder, tolls), apart from the riser and impact track.
 pub const T_FX2: u8 = 19;
@@ -295,6 +295,8 @@ impl Comp {
     pub(super) fn layers_x(&self, l: &mut Layers, tier: u8) {
         match self.style.sx {
             X_ICE => {
+                // the shimmer is there from the first bar; ice crystals join with the beat
+                l.arp = l.arp.max(1);
                 if tier >= 1 {
                     l.perc = true;
                 }
@@ -471,12 +473,13 @@ impl Comp {
             (GR_EPIC, true, 0..=1) => (0x0041, 0),
             (GR_EPIC, true, 2) => (0x1111, 0x0100),
             (GR_EPIC, true, _) => (0x1515, 0x1010),
+            (GR_SOFT, _, _) => (0x0001, 0),
             _ => (0x1111, 0x1010),
         };
         let km = if l.kick > 0 { km } else { 0 };
         let sm = if l.snare { sm } else { 0 };
         if km & bit != 0 {
-            self.kick(pool, owner, ACC[s as usize]);
+            self.kick(pool, owner, ACC[s as usize] * if g == GR_SOFT { 0.5 } else { 1.0 });
         }
         if sm & bit != 0 {
             let v = 0.95 + self.rng.f() * 0.05;
@@ -514,6 +517,13 @@ impl Comp {
         }
     }
 
+    /// A metal hit from phase zero (drum voices otherwise inherit the phases left in their slot,
+    /// which differ between the SIMD and scalar builds).
+    fn metal(pool: &mut Pool, owner: u8, vel: f32, pan: f32, p: &[f32; 6]) {
+        let i = pool.drum(owner, T_PERC, 3, K_METAL, vel, pan, p);
+        pool.v[i].ph = [0.0; 8];
+    }
+
     fn perc_x(&mut self, pool: &mut Pool, owner: u8, s: u8) {
         let k = self.kit;
         let pg = k.perc_g;
@@ -527,7 +537,7 @@ impl Comp {
                     let n = arp_tones(self.chord, self.tonic, 86, &mut tones);
                     let f = mtof(tones[self.rng.int(n.min(4) as u32) as usize] as f32);
                     let pan = self.rng.bi() * 0.8;
-                    pool.drum(owner, T_PERC, 3, K_METAL, pg * (0.35 + 0.2 * self.rng.f()), pan, &[f, 3.0, 0.45, 1.0, 0.0, 0.0]);
+                    Self::metal(pool, owner, pg * (0.35 + 0.2 * self.rng.f()), pan, &[f, 3.0, 0.45, 1.0, 0.0, 0.0]);
                 }
             }
             PC_HAMMER => {
@@ -536,10 +546,10 @@ impl Comp {
                 let blow = s == 4 || s == 12 || (self.style.profile == PR_BOSS && tier >= 3 && s == 0);
                 if blow {
                     let pan = if s == 4 { -0.3 } else { 0.3 };
-                    pool.drum(owner, T_PERC, 3, K_METAL, pg * 0.9, pan, &[f, 2.76, 0.35, 5.0, 0.0, 0.0]);
+                    Self::metal(pool, owner, pg * 0.9, pan, &[f, 2.76, 0.35, 5.0, 0.0, 0.0]);
                 } else if tier >= 2 && (s == 6 || s == 7 || s == 14 || s == 15) {
                     let v = if s % 2 == 0 { 0.45 } else { 0.3 };
-                    pool.drum(owner, T_PERC, 3, K_METAL, pg * v, self.rng.bi() * 0.3, &[f, 2.76, 0.15, 2.5, 0.0, 0.0]);
+                    Self::metal(pool, owner, pg * v, self.rng.bi() * 0.3, &[f, 2.76, 0.15, 2.5, 0.0, 0.0]);
                 }
             }
             PC_CREAK => {
@@ -547,11 +557,11 @@ impl Comp {
                 if s % 2 == 1 && self.rng.chance(0.04 + 0.03 * tier as f32) {
                     let iv = [0, 7, 12][self.rng.int(3) as usize];
                     let f = mtof((pc + 48 + iv) as f32) * (1.0 + 0.02 * self.rng.bi());
-                    pool.drum(owner, T_PERC, 3, K_METAL, pg * (0.5 + 0.3 * self.rng.f()), self.rng.bi() * 0.8, &[f, 1.414, 0.8, 3.5, 0.0, 0.0]);
+                    Self::metal(pool, owner, pg * (0.5 + 0.3 * self.rng.f()), self.rng.bi() * 0.8, &[f, 1.414, 0.8, 3.5, 0.0, 0.0]);
                 }
                 if tier >= 3 && (s == 6 || s == 14) {
                     let f = mtof((pc + 60) as f32);
-                    pool.drum(owner, T_PERC, 3, K_METAL, pg * 0.6, if s == 6 { -0.4 } else { 0.4 }, &[f, 2.76, 0.35, 4.0, 0.0, 0.0]);
+                    Self::metal(pool, owner, pg * 0.6, if s == 6 { -0.4 } else { 0.4 }, &[f, 2.76, 0.35, 4.0, 0.0, 0.0]);
                 }
             }
             PC_ZAP => {
@@ -559,6 +569,13 @@ impl Comp {
                 if s % 4 != 0 && self.rng.chance(0.24 + 0.08 * tier as f32) {
                     let f = 2500.0 + 5000.0 * self.rng.f();
                     pool.drum(owner, T_PERC, 3, K_GLITCH, pg * 0.65, self.rng.bi() * 0.8, &[f, 0.004, 0.04, 0.0, 0.0, 0.0]);
+                }
+            }
+            PC_SOFT => {
+                // "fin": a soft shaker on the off-beats
+                if s % 4 == 2 || (s % 2 == 1 && self.rng.chance(0.3)) {
+                    let v = if s % 4 == 2 { 0.4 } else { 0.2 };
+                    pool.drum(owner, T_PERC, 3, K_SHAKER, pg * v, -0.3, &[0.05, 6500.0, 0.0, 0.0, 0.0, 0.0]);
                 }
             }
             PC_TAIKO => {
@@ -639,6 +656,7 @@ impl Comp {
                     pool.drum(owner, T_FX, 2, K_RISER, 0.1, 0.0, &[400.0, 9000.0, d, 0.25, 110.0, 0.0]);
                 }
             }
+            X_FIN => self.fin_events(pool, owner, s),
             X_VOID => {
                 // a boom every four bars; the final boss tolls its bell
                 if s == 0 && tier >= 2 && drums && self.bar_in % 4 == 0 {

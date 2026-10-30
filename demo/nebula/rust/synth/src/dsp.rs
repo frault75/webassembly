@@ -514,6 +514,16 @@ impl Formant {
             bl[i] = o[0];
             br[i] = o[1];
         }
+        // with no choir playing the resonators ring down into subnormal floats and can stay there
+        // (very slow on x86): below -600 dB they are silence
+        for ch in 0..2 {
+            for f in self.f[ch].iter_mut() {
+                if abs(f.s1) < 1e-30 && abs(f.s2) < 1e-30 {
+                    f.s1 = 0.0;
+                    f.s2 = 0.0;
+                }
+            }
+        }
     }
 }
 

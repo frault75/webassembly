@@ -5,15 +5,23 @@
 //
 //   import { audio } from "./audio/audio.js";
 //   startButton.addEventListener("pointerup", () => audio.unlock()); // iOS: inside a tap
-//   audio.music("secteur", { sector: 2, seed: run.seed });
+//   audio.music("secteur", { sector: 2, seed: run.seed });   // sector 0..9
+//   audio.music("fin", { seed: run.seed });                  // the ending, then the credits
 //   audio.intensity(0.6);
 //   audio.sfx("tir", { pan: -0.2 });
 //
 // Every call is a safe no-op before unlock() and when Web Audio, AudioWorklet or WebAssembly
 // is missing; nothing here throws. Files: worklet.js (processor), synth.wasm (SIMD build),
 // synth-nosimd.wasm (fallback for engines without WebAssembly SIMD).
+//
+// Coming back to the page: WebKit on iPhone/iPad can return the context "interrupted", stuck
+// "suspended", or even "running" while it produces silence, and resume() only works inside a
+// user gesture. So when the page was away (hidden more than a second on iOS, an interruption, a
+// context closed or suspended behind our back, a page restored from the back/forward cache), the
+// first gesture afterwards (any tap or key, and unlock() / resume()) rebuilds the context and the
+// synth from the current state: same scene, sector, seed, volumes, intensity, danger, slow motion.
 
-export const SCENES = ["titre", "secteur", "boss", "choix", "victoire", "defaite", "hangar"];
+export const SCENES = ["titre", "secteur", "boss", "choix", "victoire", "defaite", "hangar", "fin"];
 export const SFX_NAMES = [
   "tir", "tir_laser", "missile", "rail", "impact", "explosion_petite", "explosion_moyenne",
   "explosion_grosse", "touche", "bouclier", "bombe", "trou_noir", "overdrive", "ramasse",
@@ -33,6 +41,18 @@ const WASM_FALLBACK_URL = new URL("./synth-nosimd.wasm", import.meta.url);
 
 const W = typeof window !== "undefined" ? window : undefined;
 const AC = W ? W.AudioContext || W.webkitAudioContext : undefined;
+// iPhone, iPod, iPad (every browser there is WebKit; iPadOS reports a Mac with touch).
+const IOS = (() => {
+  try {
+    const ua = (typeof navigator !== "undefined" && navigator.userAgent) || "";
+    return /iP(hone|od|ad)/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  } catch {
+    return false;
+  }
+})();
+// Away longer than this (iOS): the context is not trusted any more.
+const AWAY_MS = 1000;
+
 const SUPPORTED = (() => {
   try {
     return !!(
@@ -70,6 +90,13 @@ const S = {
   info: null,
   error: null,
   listening: false,
+  statsOn: false,
+  gen: 0, // context generation: events from replaced contexts and nodes are ignored
+  bytes: null, // the wasm, kept for rebuilds
+  dirty: false, // the context may be broken: rebuild at the next gesture
+  awayAt: 0, // when the page went away (hidden, pagehide, blur on iOS)
+  asked: "run", // what we last asked the context: "run" or "suspend"
+  rebuilds: 0,
 };
 
 // ---------------------------------------------------------------- helpers
@@ -141,19 +168,24 @@ async function fetchBytes(url) {
   return r.arrayBuffer();
 }
 
-async function load(ctx) {
+async function load(ctx, gen) {
   const mod = ctx.audioWorklet.addModule(WORKLET_URL.href);
   mod.catch(() => {}); // awaited below; never an unhandled rejection if the wasm fails first
-  let bytes = await fetchBytes(WASM_URL.href);
-  if (!WebAssembly.validate(bytes)) bytes = await fetchBytes(WASM_FALLBACK_URL.href);
+  if (!S.bytes) {
+    let bytes = await fetchBytes(WASM_URL.href);
+    if (!WebAssembly.validate(bytes)) bytes = await fetchBytes(WASM_FALLBACK_URL.href);
+    S.bytes = bytes;
+  }
   await mod;
+  if (gen !== S.gen) return; // replaced by a newer context meanwhile
   const node = new AudioWorkletNode(ctx, "nebula-synth", {
     numberOfInputs: 0,
     numberOfOutputs: 1,
     outputChannelCount: [2],
-    processorOptions: { wasm: bytes, state: snapshot(), seed: (Math.random() * 4294967296) >>> 0 },
+    processorOptions: { wasm: S.bytes, state: snapshot(), stats: S.statsOn, seed: (Math.random() * 4294967296) >>> 0 },
   });
   node.onprocessorerror = () => {
+    if (node !== S.node) return;
     S.failed = true;
     S.error = "processorerror";
     try {
@@ -162,6 +194,7 @@ async function load(ctx) {
     S.node = null;
   };
   node.port.onmessage = (e) => {
+    if (node !== S.node) return;
     const d = e.data || {};
     if (d.type === "ready") {
       S.ready = true;
@@ -176,73 +209,206 @@ async function load(ctx) {
   S.node = node;
 }
 
+// ---------------------------------------------------------------- the context's life
+
+function playback() {
+  try {
+    // iOS 17+: play through the silent switch, like a game (asserted again on every rebuild).
+    if (typeof navigator !== "undefined" && navigator.audioSession && navigator.audioSession.type !== "playback") {
+      navigator.audioSession.type = "playback";
+    }
+  } catch {}
+}
+
+// Older WebKit only unlocks when a source starts inside the gesture.
+function poke(ctx) {
+  try {
+    const src = ctx.createBufferSource();
+    src.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+    src.connect(ctx.destination);
+    src.start(0);
+  } catch {}
+}
+
+function suspendCtx() {
+  S.asked = "suspend";
+  try {
+    S.ctx.suspend().catch(() => {});
+  } catch {}
+}
+
+function resumeCtx() {
+  S.asked = "run";
+  try {
+    return S.ctx.resume().catch(() => {});
+  } catch {
+    return Promise.resolve();
+  }
+}
+
+function newContext() {
+  playback();
+  let ctx;
+  try {
+    ctx = new AC({ latencyHint: "interactive" });
+  } catch {
+    try {
+      ctx = new AC();
+    } catch {
+      return null;
+    }
+  }
+  try {
+    ctx.addEventListener("statechange", safe(() => {
+      if (ctx !== S.ctx) return;
+      const st = ctx.state;
+      // a call, Siri, another app ("interrupted", WebKit), or closed under us: rebuild at the next tap
+      if (st === "interrupted" || st === "closed") S.dirty = true;
+      // iOS suspending on its own is not trusted either
+      else if (st === "suspended" && IOS && S.asked === "run" && !S.held && !S.hidden) S.dirty = true;
+    }));
+  } catch {}
+  return ctx;
+}
+
+// Loads the synth into `ctx`, restored from the current state.
+function start(ctx) {
+  S.ctx = ctx;
+  S.node = null;
+  S.ready = false;
+  S.q = []; // the snapshot carries the state; pending effects are dropped
+  const gen = ++S.gen;
+  S.loading = load(ctx, gen).catch((e) => {
+    if (gen !== S.gen) return; // an old context failing after its replacement: ignore it
+    S.failed = true;
+    S.error = String((e && e.message) || e);
+    // nothing will play: release the audio hardware (battery)
+    try {
+      ctx.close().catch(() => {});
+    } catch {}
+  });
+}
+
+// A new context and synth in place of one that did not survive (inside a user gesture).
+function rebuild() {
+  const old = S.ctx;
+  const oldNode = S.node;
+  const ctx = newContext();
+  if (!ctx) return;
+  S.dirty = false;
+  S.rebuilds++;
+  try {
+    if (oldNode) oldNode.disconnect();
+  } catch {}
+  try {
+    if (old && old.state !== "closed") old.close().catch(() => {});
+  } catch {}
+  start(ctx);
+  poke(ctx);
+  resumeCtx();
+  watch(true);
+}
+
+// After a resume the audio clock must move. If the context says "running" and the clock stands
+// still, or (after a gesture) it is still not running, the next gesture rebuilds it.
+function watch(gesture) {
+  const ctx = S.ctx;
+  if (!ctx || typeof setTimeout !== "function") return;
+  const t0 = ctx.currentTime;
+  setTimeout(safe(() => {
+    if (ctx !== S.ctx || S.held || S.hidden || S.failed) return;
+    if (ctx.state === "running" ? ctx.currentTime <= t0 : gesture) S.dirty = true;
+  }), 1200);
+}
+
+// Inside a user gesture (our capture listeners, unlock(), resume()): repair what the page's
+// absence broke. While the game holds the audio, the repair waits for its resume.
+function heal() {
+  if (!S.ctx || S.failed || S.hidden || !S.unlocked) return;
+  const st = S.ctx.state;
+  if (st === "closed" || st === "interrupted") S.dirty = true;
+  if (S.held) return;
+  if (S.dirty) rebuild();
+  else if (st !== "running") {
+    playback();
+    poke(S.ctx);
+    resumeCtx();
+    watch(true);
+  }
+}
+
 function resumeIfNeeded() {
   if (!S.ctx || !S.unlocked || S.held || S.hidden || S.failed) return;
-  if (S.ctx.state !== "running") S.ctx.resume().catch(() => {});
+  if (S.ctx.state !== "running") {
+    resumeCtx();
+    watch(false);
+  }
+}
+
+function goneAway() {
+  if (!S.awayAt) S.awayAt = now();
+}
+
+function cameBack() {
+  if (S.awayAt && IOS && now() - S.awayAt > AWAY_MS) S.dirty = true;
+  S.awayAt = 0;
 }
 
 function listen() {
   if (S.listening || typeof document === "undefined") return;
   S.listening = true;
   document.addEventListener("visibilitychange", safe(() => {
-    S.hidden = document.visibilityState === "hidden";
-    if (!S.ctx) return;
-    if (S.hidden) S.ctx.suspend().catch(() => {});
-    else resumeIfNeeded();
+    const hidden = document.visibilityState === "hidden";
+    if (hidden === S.hidden) return;
+    S.hidden = hidden;
+    if (hidden) {
+      goneAway();
+      if (S.ctx) suspendCtx();
+    } else {
+      cameBack();
+      resumeIfNeeded();
+    }
   }));
-  if (W) W.addEventListener("pageshow", safe(resumeIfNeeded));
-  // iOS can leave the context "interrupted" (call, Siri, another app): any later tap resumes it.
-  for (const ev of ["touchend", "pointerup", "keydown"]) {
-    document.addEventListener(ev, safe(resumeIfNeeded), { passive: true, capture: true });
+  if (W) {
+    W.addEventListener("pagehide", safe(goneAway));
+    W.addEventListener("pageshow", safe((e) => {
+      if (e && e.persisted) S.dirty = true; // back from the back/forward cache
+      cameBack();
+      resumeIfNeeded();
+    }));
+    W.addEventListener("blur", safe(() => IOS && goneAway()));
+    W.addEventListener("focus", safe(() => {
+      if (IOS && !S.hidden) cameBack();
+      resumeIfNeeded();
+    }));
+  }
+  // The first gesture after coming back repairs the context (capture: before the game's handlers).
+  for (const ev of ["touchend", "pointerup", "click", "keydown"]) {
+    document.addEventListener(ev, safe(heal), { passive: true, capture: true });
   }
 }
 
 function unlock() {
   if (!SUPPORTED || S.failed) return Promise.resolve();
-  // The game may call this on every tap: once running and loaded, it costs nothing.
-  if (S.ctx && S.node && S.ctx.state === "running" && S.unlocked && !S.held) return Promise.resolve();
-  try {
-    // iOS 17+: play through the silent switch, like a game.
-    if (typeof navigator !== "undefined" && navigator.audioSession && navigator.audioSession.type !== "playback") {
-      navigator.audioSession.type = "playback";
-    }
-  } catch {}
-  if (!S.ctx) {
-    try {
-      S.ctx = new AC({ latencyHint: "interactive" });
-    } catch {
-      try {
-        S.ctx = new AC();
-      } catch {
-        S.failed = true;
-        return Promise.resolve();
-      }
+  // The game calls this on every tap: once running, loaded and healthy, it costs nothing.
+  if (S.ctx && S.node && S.ctx.state === "running" && S.unlocked && !S.held && !S.dirty) return Promise.resolve();
+  playback();
+  const first = !S.ctx;
+  if (first) {
+    const ctx = newContext();
+    if (!ctx) {
+      S.failed = true;
+      return Promise.resolve();
     }
     listen();
-    S.loading = load(S.ctx).catch((e) => {
-      S.failed = true;
-      S.error = String((e && e.message) || e);
-      // nothing will play: release the audio hardware (battery)
-      try {
-        S.ctx.close().catch(() => {});
-      } catch {}
-    });
+    start(ctx);
   }
   S.unlocked = true;
   S.held = false;
-  // Older WebKit only unlocks when a source starts inside the gesture.
-  try {
-    const src = S.ctx.createBufferSource();
-    src.buffer = S.ctx.createBuffer(1, 1, S.ctx.sampleRate);
-    src.connect(S.ctx.destination);
-    src.start(0);
-  } catch {}
+  if (!first) heal(); // rebuilds if the context did not survive the page's absence
+  poke(S.ctx);
   let resumed = Promise.resolve();
-  if (S.ctx.state !== "running" && !S.hidden) {
-    try {
-      resumed = S.ctx.resume().catch(() => {});
-    } catch {}
-  }
+  if (S.ctx.state !== "running" && !S.hidden) resumed = resumeCtx();
   return Promise.race([Promise.all([resumed, S.loading]), wait(1500)]).then(
     () => undefined,
     () => undefined,
@@ -270,7 +436,8 @@ export const audio = {
   music: safe((scene, opts) => {
     const { sector = 0, seed = 1 } = opts || {};
     if (scene != null && !SCENE_SET.has(scene)) return;
-    const want = scene == null ? null : { scene, sector: clamp(Math.floor(num(+sector, 0)), 0, 4), seed: seedOf(seed) };
+    // ten sectors (0..9), each with its own music
+    const want = scene == null ? null : { scene, sector: clamp(Math.floor(num(+sector, 0)), 0, 9), seed: seedOf(seed) };
     const key = want ? `${want.scene}|${want.sector}|${want.seed}` : null;
     if (key === S.wantKey) return;
     S.want = want;
@@ -319,11 +486,13 @@ export const audio = {
 
   suspend: safe(() => {
     S.held = true;
-    if (S.ctx) S.ctx.suspend().catch(() => {});
+    if (S.ctx) suspendCtx();
   }),
 
+  // Called by the game inside the "Reprendre" tap: also the moment to repair the context.
   resume: safe(() => {
     S.held = false;
+    heal();
     resumeIfNeeded();
   }),
 };
@@ -341,7 +510,15 @@ export const audioDebug = {
     unlocked: S.unlocked,
     stats: S.stats,
     info: S.info,
+    ios: IOS,
+    dirty: S.dirty,
+    rebuilds: S.rebuilds,
   }),
-  stats: safe((on) => post(["stats", !!on])),
+  stats: safe((on) => {
+    S.statsOn = !!on;
+    post(["stats", S.statsOn]);
+  }),
   time: () => (S.ctx ? S.ctx.currentTime : 0),
+  // tests only: the current AudioContext
+  context: () => S.ctx,
 };
