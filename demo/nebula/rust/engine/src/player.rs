@@ -337,7 +337,7 @@ fn engine_trail(g: &mut Game, dt: f32) {
             let c = if od { hex(0xffe9a8) } else { col };
             g.parts.push(x + dx, y, jitter, g.fx_rng.range(160.0, 260.0), 0.18, 5.0, 1.0, c, 0.9, 1.0, S::Lueur, pf::ADD, 0.0, 0.0);
         }
-        let c = col.scale(0.05);
+        let c = col.scale(0.02);
         g.fluid.splat(Splat { x, y: y + 6.0, r: 4.5, fx: 0.0, fy: 140.0, rgb: [c.0, c.1, c.2], swirl: 0.0, inward: 0.0 });
     }
     g.lights.push(Light { x, y, r: 70.0, col, k: if od { 1.4 } else { 0.8 }, life: dt * 1.5, max: dt * 1.5 });
@@ -577,7 +577,7 @@ pub fn bomb(g: &mut Game) {
     }
     g.waves.push(Wave { x, y, t: 0.0, max: 0.9, size: 520.0, strength: 1.6 });
     g.lights.push(Light { x, y, r: 600.0, col: Rgb(1.0, 0.95, 0.85), k: 2.5, life: 0.5, max: 0.5 });
-    g.fluid.splat(Splat { x, y, r: 60.0, fx: 0.0, fy: 0.0, rgb: [2.0, 1.6, 1.2], swirl: 0.0, inward: -900.0 });
+    g.fluid.splat(Splat { x, y, r: 60.0, fx: 0.0, fy: 0.0, rgb: [0.8, 0.62, 0.45], swirl: 0.0, inward: -900.0 });
     g.flash = 1.0;
     g.shake = 14.0;
     g.slowmo = 0.4;
@@ -652,7 +652,7 @@ impl Game {
     pub fn rails_push(&mut self, x: f32, y: f32) {
         let c = self.player.color();
         for k in 0..8 {
-            self.fluid.splat(Splat { x, y: y - k as f32 * 70.0, r: 8.0, fx: 0.0, fy: -300.0, rgb: [c.0 * 0.4, c.1 * 0.4, c.2 * 0.4], swirl: 0.0, inward: -60.0 });
+            self.fluid.splat(Splat { x, y: y - k as f32 * 70.0, r: 8.0, fx: 0.0, fy: -300.0, rgb: [c.0 * 0.12, c.1 * 0.12, c.2 * 0.12], swirl: 0.0, inward: -60.0 });
         }
     }
 }

@@ -1410,7 +1410,8 @@ impl Game {
             }
             // The gas spirals in.
             if self.fx_rng.chance(0.5) {
-                self.fluid.splat(Splat { x: h.x, y: h.y, r: r * 0.9, fx: 0.0, fy: 0.0, rgb: [0.06, 0.02, 0.12], swirl: 260.0 * k, inward: 160.0 * k });
+                // Motion only, no colour: open holes used to fill the screen with violet.
+                self.fluid.splat(Splat { x: h.x, y: h.y, r: r * 0.9, fx: 0.0, fy: 0.0, rgb: [0.0, 0.0, 0.0], swirl: 260.0 * k, inward: 160.0 * k });
             }
             for _ in 0..3 {
                 let a = self.fx_rng.range(0.0, TAU);

@@ -334,11 +334,12 @@ uniform sampler2D u_src;
 uniform vec2 u_texel;
 void main() {
   vec3 c = vec3(0.0);
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) c += texture(u_src, v_uv + vec2(x, y) * u_texel).rgb;
+  // Each tap clamped: a thick knot of light glows like the rest instead of flooding the screen.
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) c += min(texture(u_src, v_uv + vec2(x, y) * u_texel).rgb, vec3(3.0));
   c /= 9.0;
   float l = max(c.r, max(c.g, c.b));
   float k = smoothstep(0.75, 1.7, l);
-  o = vec4(c * k, 1.0);
+  o = vec4(min(c * k, vec3(2.2)), 1.0);
 }`;
 const FRAG_DOWN = `#version 300 es
 precision highp float;

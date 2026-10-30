@@ -25,6 +25,8 @@ pub struct Fluid {
     pub wind: f32, // cells per second the gas drifts down: the ship flies up
     pub vorticity: f32,
     pub fade: f32,
+    // How bright the gas is on average (measured each step): when it gets thick, it fades faster.
+    pub mean: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -57,6 +59,7 @@ impl Fluid {
             wind: 6.0,
             vorticity: 9.0,
             fade: 0.35,
+            mean: 0.0,
         }
     }
 
@@ -99,8 +102,10 @@ impl Fluid {
         std::mem::swap(&mut self.u, &mut self.tu);
         std::mem::swap(&mut self.v, &mut self.tv);
         self.project();
-        // The dye drifts with the gas and the wind, and slowly fades.
-        let keep = (-self.fade * dt).exp();
+        // The dye drifts with the gas and the wind, and slowly fades: faster when the screen fills
+        // up (a stacked ship, black holes, bombs), so it never turns into a sheet of light.
+        let extra = ((self.mean - 0.05) * 18.0).clamp(0.0, 3.0);
+        let keep = (-(self.fade + extra) * dt).exp();
         advect_dye(&self.u, &self.v, &self.dye, &mut self.tdye, dt, self.wind, keep);
         std::mem::swap(&mut self.dye, &mut self.tdye);
         self.to_rgba();
@@ -233,15 +238,18 @@ impl Fluid {
             let x = x.max(0.0) * 1.4;
             x / (1.0 + x)
         };
+        let mut sum = 0.0f32;
         for (i, px) in self.rgba.chunks_exact_mut(4).enumerate().take(N) {
             let cr = tone(r[i]);
             let cg = tone(g[i]);
             let cb = tone(b[i]);
+            sum += cr.max(cg).max(cb);
             px[0] = (cr * 255.0) as u8;
             px[1] = (cg * 255.0) as u8;
             px[2] = (cb * 255.0) as u8;
             px[3] = (cr.max(cg).max(cb) * 255.0) as u8;
         }
+        self.mean = sum / N as f32;
     }
 }
 

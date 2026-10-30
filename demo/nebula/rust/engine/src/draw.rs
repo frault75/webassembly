@@ -125,7 +125,7 @@ impl Game {
                 for k in 0..(blades + 1) {
                     let a = p.orbit + TAU * k as f32 / (blades + 1) as f32;
                     let (bx, by) = (p.x + a.cos() * 44.0, p.y + a.sin() * 44.0);
-                    put(&mut add, bx, by, a, 16.0, 16.0, S::EclatLumiere, 0.0, 0.0, col, 0.9);
+                    put(&mut add, bx, by, a, 16.0, 16.0, S::EclatLumiere, 0.0, 0.0, col, 0.6);
                     put(&mut add, bx, by, 0.0, 10.0, 10.0, S::Plasma, 0.0, 1.0, col.mix(WHITE, 0.5), 1.0);
                 }
             }
@@ -135,7 +135,8 @@ impl Game {
                 let wdt = 6.0 + 2.0 * lvl;
                 let y = p.y - 22.0 - p.laser_len / 2.0;
                 let flick = 0.85 + 0.15 * (t * 50.0).sin();
-                put(&mut add, p.x, y, 0.0, wdt * 4.0, p.laser_len + 30.0, S::Lueur, 0.0, 0.0, col, 0.5 * flick);
+                // A thinner, dimmer halo: at full level the beam's glow used to wash the screen out.
+                put(&mut add, p.x, y, 0.0, wdt * 2.6, p.laser_len + 30.0, S::Lueur, 0.0, 0.0, col, 0.3 * flick);
                 put(&mut add, p.x, y, 0.0, wdt * 0.8, p.laser_len, S::TirRail, 0.0, 1.0, col.mix(WHITE, 0.7), flick);
                 if p.laser_hit {
                     put(&mut add, p.x, p.y - 22.0 - p.laser_len, t * 9.0, 26.0, 26.0, S::EclatLumiere, 0.0, 0.0, col.mix(WHITE, 0.5), 0.9);
@@ -143,12 +144,14 @@ impl Game {
             }
         }
 
-        // Player bullets.
+        // Player bullets. A stacked ship fires hundreds: the more there are, the softer each glows,
+        // so they never add up to a white sheet over the enemy bullets.
+        let dim = (70.0 / (self.pb.len() as f32).max(70.0)).sqrt();
         for b in &self.pb {
             let a = b.vy.atan2(b.vx) + HALF_PI;
-            put(&mut add, b.x, b.y, a, b.w * 2.6, b.h * 1.6, S::Lueur, 0.0, 0.0, b.col, 0.35);
+            put(&mut add, b.x, b.y, a, b.w * 2.6, b.h * 1.6, S::Lueur, 0.0, 0.0, b.col, 0.35 * dim);
             let c = if b.crit { Rgb(1.0, 0.95, 0.6) } else { b.col.mix(WHITE, 0.35) };
-            put(&mut add, b.x, b.y, a, b.w, b.h, b.sprite, 0.0, 1.0, c, 1.0);
+            put(&mut add, b.x, b.y, a, b.w, b.h, b.sprite, 0.0, 1.0, c, 0.45 + 0.55 * dim);
         }
 
         // Enemy bullets: a dark backing, a coloured halo and a bright core.
