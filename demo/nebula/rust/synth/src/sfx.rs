@@ -58,6 +58,10 @@ pub struct L {
     pub rev: f32,
     pub edt: f32,
     pub eg: f32,
+    /// Per-trigger variation (one random draw per trigger, shared by its layers): filter
+    /// cutoff by up to ±tv octaves, level by up to ±gv dB. Repeated sounds stay alive.
+    pub tv: f32,
+    pub gv: f32,
 }
 
 pub const D: L = L {
@@ -95,6 +99,8 @@ pub const D: L = L {
     rev: 0.08,
     edt: 0.1,
     eg: 0.5,
+    tv: 0.0,
+    gv: 0.0,
 };
 
 pub struct Def {
@@ -117,10 +123,11 @@ macro_rules! arp {
 }
 
 pub static DEFS: [Def; 27] = [
+    // main guns, several per second: punchy but behind the music, never shrill
     Def { name: "tir", max: 3, duck: 0.0, rp: 0.05, g: 0.9, ls: &[
-        L { g: G_TRI, a: 0.001, r: 0.065, rc: 2.2, f0: 1400.0, f1: 620.0, ft: 0.05, fc: 0.6, flt: FL_LP, c0: 5000.0, c1: 1800.0, ct: 0.06, q: 0.8, v: 0.15, rev: 0.03, ..D },
-        L { g: G_SQR, pw: 0.25, a: 0.001, r: 0.03, f0: 2800.0, f1: 1200.0, ft: 0.03, flt: FL_LP, c0: 4000.0, c1: 2000.0, ct: 0.03, v: 0.035, rev: 0.0, ..D },
-        L { g: G_NOI, a: 0.0005, r: 0.012, flt: FL_HP, c0: 3500.0, c1: 5000.0, ct: 0.012, v: 0.03, rev: 0.0, ..D },
+        L { g: G_TRI, a: 0.0012, r: 0.07, rc: 2.4, f0: 1000.0, f1: 380.0, ft: 0.045, fc: 0.5, flt: FL_LP, c0: 2600.0, c1: 900.0, ct: 0.05, q: 0.9, v: 0.13, rev: 0.03, tv: 0.5, gv: 1.5, ..D },
+        L { g: G_SIN, a: 0.0015, r: 0.05, f0: 200.0, f1: 85.0, ft: 0.035, v: 0.045, rev: 0.0, gv: 1.5, ..D },
+        L { g: G_NOI, a: 0.0008, r: 0.014, flt: FL_LP, c0: 3000.0, c1: 1000.0, ct: 0.012, v: 0.03, rev: 0.0, tv: 0.5, ..D },
     ]},
     Def { name: "tir_laser", max: 2, duck: 0.0, rp: 0.01, g: 1.0, ls: &[
         // lasts ~0.3 s: re-triggered every 0.25 s it overlaps into a continuous buzz
@@ -129,29 +136,29 @@ pub static DEFS: [Def; 27] = [
         L { g: G_FM, a: 0.01, h: 0.21, r: 0.06, f0: 1440.0, f1: 1400.0, ft: 0.3, fm: 0.5, i0: 2.0, i1: 1.0, v: 0.022, ..D },
     ]},
     Def { name: "missile", max: 4, duck: 0.0, rp: 0.06, g: 1.0, ls: &[
-        L { g: G_SQR, a: 0.0005, r: 0.035, f0: 320.0, f1: 90.0, ft: 0.03, flt: FL_LP, c0: 3000.0, c1: 600.0, ct: 0.03, v: 0.15, ..D },
-        L { g: G_NOI, a: 0.03, h: 0.18, r: 0.45, flt: FL_BP, c0: 700.0, c1: 3200.0, ct: 0.45, q: 1.8, v: 0.3, w: 0.5, rev: 0.12, ..D },
-        L { g: G_SAW, a: 0.02, h: 0.15, r: 0.4, f0: 85.0, f1: 150.0, ft: 0.5, flt: FL_LP, c0: 900.0, c1: 500.0, ct: 0.5, v: 0.12, ..D },
+        L { g: G_SQR, a: 0.0008, r: 0.035, f0: 260.0, f1: 80.0, ft: 0.03, flt: FL_LP, c0: 1800.0, c1: 500.0, ct: 0.03, v: 0.13, ..D },
+        L { g: G_NOI, a: 0.04, h: 0.16, r: 0.45, rc: 2.0, flt: FL_BP, c0: 500.0, c1: 1600.0, ct: 0.45, q: 1.3, v: 0.27, w: 0.5, rev: 0.12, tv: 0.25, gv: 1.5, ..D },
+        L { g: G_SAW, a: 0.02, h: 0.15, r: 0.4, f0: 80.0, f1: 140.0, ft: 0.5, flt: FL_LP, c0: 800.0, c1: 450.0, ct: 0.5, v: 0.12, gv: 1.5, ..D },
     ]},
     Def { name: "rail", max: 3, duck: 0.08, rp: 0.03, g: 0.7, ls: &[
-        L { g: G_NOI, a: 0.0003, r: 0.07, rc: 3.0, flt: FL_HP, c0: 1800.0, c1: 4000.0, ct: 0.07, v: 0.38, w: 0.6, rev: 0.15, ..D },
-        L { g: G_SAW, a: 0.0005, r: 0.16, f0: 3200.0, f1: 180.0, ft: 0.14, fc: 0.4, flt: FL_LP, c0: 9000.0, c1: 1500.0, ct: 0.15, v: 0.2, rev: 0.15, ..D },
-        L { g: G_SIN, a: 0.001, r: 0.22, f0: 140.0, f1: 48.0, ft: 0.12, v: 0.4, rev: 0.0, ..D },
-        L { g: G_FM, a: 0.001, r: 0.5, rc: 2.5, f0: 880.0, f1: 860.0, ft: 0.5, fm: 2.76, i0: 4.0, i1: 0.3, v: 0.07, rev: 0.3, echo: 2, edt: 0.11, eg: 0.45, ..D },
+        L { g: G_NOI, a: 0.0008, r: 0.07, rc: 3.0, flt: FL_BP, c0: 3000.0, c1: 1500.0, ct: 0.07, q: 0.7, v: 0.3, w: 0.6, rev: 0.15, tv: 0.2, ..D },
+        L { g: G_SAW, a: 0.0008, r: 0.16, f0: 2600.0, f1: 170.0, ft: 0.14, fc: 0.4, flt: FL_LP, c0: 6000.0, c1: 1400.0, ct: 0.15, v: 0.19, rev: 0.15, ..D },
+        L { g: G_SIN, a: 0.001, r: 0.22, f0: 130.0, f1: 46.0, ft: 0.12, v: 0.32, rev: 0.0, ..D },
+        L { g: G_FM, a: 0.001, r: 0.45, rc: 2.5, f0: 880.0, f1: 860.0, ft: 0.5, fm: 2.76, i0: 2.4, i1: 0.2, v: 0.05, rev: 0.3, echo: 1, edt: 0.11, eg: 0.4, ..D },
     ]},
     Def { name: "impact", max: 4, duck: 0.0, rp: 0.1, g: 1.0, ls: &[
-        L { g: G_NOI, a: 0.0003, r: 0.03, flt: FL_BP, c0: 2600.0, c1: 1400.0, ct: 0.03, q: 1.6, v: 0.13, rev: 0.02, ..D },
-        L { g: G_SIN, a: 0.0005, r: 0.035, f0: 700.0, f1: 330.0, ft: 0.03, v: 0.07, rev: 0.0, ..D },
+        L { g: G_NOI, a: 0.0008, r: 0.035, rc: 2.0, flt: FL_BP, c0: 1500.0, c1: 700.0, ct: 0.03, q: 1.1, v: 0.1, rev: 0.02, tv: 0.35, gv: 1.5, ..D },
+        L { g: G_SIN, a: 0.0008, r: 0.04, f0: 480.0, f1: 210.0, ft: 0.03, v: 0.055, rev: 0.0, gv: 1.5, ..D },
     ]},
-    Def { name: "explosion_petite", max: 5, duck: 0.0, rp: 0.1, g: 0.75, ls: &[
-        L { g: G_NOI, a: 0.001, r: 0.42, rc: 3.0, flt: FL_LP, c0: 5500.0, c1: 350.0, ct: 0.35, q: 0.8, v: 0.42, w: 0.5, rev: 0.15, ..D },
-        L { g: G_SIN, a: 0.001, r: 0.3, f0: 150.0, f1: 45.0, ft: 0.15, v: 0.38, rev: 0.0, ..D },
-        L { g: G_CRK, a: 0.001, r: 0.35, f0: 260.0, flt: FL_BP, c0: 3200.0, c1: 1800.0, ct: 0.3, q: 1.0, v: 0.3, w: 0.8, ..D },
+    Def { name: "explosion_petite", max: 5, duck: 0.0, rp: 0.1, g: 0.6, ls: &[
+        L { g: G_NOI, a: 0.001, r: 0.42, rc: 3.0, flt: FL_LP, c0: 3800.0, c1: 300.0, ct: 0.3, q: 0.8, v: 0.42, w: 0.5, rev: 0.15, tv: 0.25, gv: 1.5, ..D },
+        L { g: G_SIN, a: 0.001, r: 0.3, f0: 140.0, f1: 42.0, ft: 0.15, v: 0.36, rev: 0.0, gv: 1.5, ..D },
+        L { g: G_CRK, a: 0.001, r: 0.33, f0: 220.0, flt: FL_BP, c0: 2000.0, c1: 1000.0, ct: 0.3, q: 1.0, v: 0.26, w: 0.8, tv: 0.2, ..D },
     ]},
-    Def { name: "explosion_moyenne", max: 4, duck: 0.15, rp: 0.08, g: 0.68, ls: &[
-        L { g: G_NOI, a: 0.001, h: 0.03, r: 0.85, rc: 3.0, flt: FL_LP, c0: 7000.0, c1: 260.0, ct: 0.7, q: 0.9, v: 0.48, w: 0.7, rev: 0.25, ..D },
-        L { g: G_SIN, a: 0.001, r: 0.7, f0: 120.0, f1: 36.0, ft: 0.3, v: 0.5, rev: 0.0, ..D },
-        L { g: G_CRK, a: 0.002, r: 0.7, f0: 220.0, flt: FL_BP, c0: 2800.0, c1: 900.0, ct: 0.6, q: 1.0, v: 0.32, w: 0.9, rev: 0.2, ..D },
+    Def { name: "explosion_moyenne", max: 4, duck: 0.15, rp: 0.08, g: 0.6, ls: &[
+        L { g: G_NOI, a: 0.001, h: 0.03, r: 0.85, rc: 3.0, flt: FL_LP, c0: 5000.0, c1: 260.0, ct: 0.7, q: 0.9, v: 0.48, w: 0.7, rev: 0.25, tv: 0.2, gv: 1.0, ..D },
+        L { g: G_SIN, a: 0.001, r: 0.7, f0: 120.0, f1: 36.0, ft: 0.3, v: 0.5, rev: 0.0, gv: 1.0, ..D },
+        L { g: G_CRK, a: 0.002, r: 0.7, f0: 220.0, flt: FL_BP, c0: 2000.0, c1: 700.0, ct: 0.6, q: 1.0, v: 0.3, w: 0.9, rev: 0.2, tv: 0.15, ..D },
         L { g: G_SQR, a: 0.0005, r: 0.08, f0: 90.0, f1: 40.0, ft: 0.08, flt: FL_LP, c0: 1200.0, c1: 300.0, ct: 0.08, v: 0.2, cr: 4.0, rev: 0.0, ..D },
     ]},
     Def { name: "explosion_grosse", max: 3, duck: 0.35, rp: 0.05, g: 0.75, ls: &[
@@ -192,9 +199,9 @@ pub static DEFS: [Def; 27] = [
         L { t0: 1.15, g: G_SIN, a: 0.002, r: 0.6, f0: 110.0, f1: 50.0, ft: 0.3, v: 0.4, rev: 0.0, ..D },
     ]},
     Def { name: "ramasse", max: 4, duck: 0.0, rp: 0.0, g: 1.0, ls: &[
-        L { mus: 1, g: G_TRI, a: 0.001, r: 0.09, f0: 0.0, f1: 0.0, v: 0.17, rev: 0.12, ..D },
-        L { mus: 1, t0: 0.045, g: G_TRI, a: 0.001, r: 0.14, f0: 7.0, f1: 7.0, v: 0.15, rev: 0.15, ..D },
-        L { mus: 1, g: G_FM, a: 0.001, r: 0.1, f0: 12.0, f1: 12.0, fm: 4.0, i0: 1.0, i1: 0.0, v: 0.04, ..D },
+        L { mus: 1, g: G_TRI, a: 0.002, r: 0.1, f0: 0.0, f1: 0.0, v: 0.15, rev: 0.12, ..D },
+        L { mus: 1, t0: 0.045, g: G_TRI, a: 0.002, r: 0.15, f0: 7.0, f1: 7.0, v: 0.135, rev: 0.15, ..D },
+        L { mus: 1, g: G_FM, a: 0.002, r: 0.1, f0: 12.0, f1: 12.0, fm: 2.0, i0: 0.7, i1: 0.0, v: 0.03, ..D },
     ]},
     Def { name: "amelioration", max: 2, duck: 0.1, rp: 0.0, g: 1.0, ls: &[
         arp!(0.0, 0.0, G_FM, 0.8, 0.12, -0.5),
@@ -253,16 +260,18 @@ pub static DEFS: [Def; 27] = [
         L { mus: 1, g: G_TRI, a: 0.001, r: 0.08, f0: 7.0, f1: 7.0, flt: FL_LP, c0: 3000.0, c1: 3000.0, v: 0.14, rev: 0.08, ..D },
         L { mus: 1, t0: 0.06, g: G_TRI, a: 0.001, r: 0.16, f0: 0.0, f1: 0.0, flt: FL_LP, c0: 2500.0, c1: 2500.0, v: 0.14, rev: 0.1, ..D },
     ]},
+    // a near miss: a soft airy brush, not a tick
     Def { name: "graze", max: 3, duck: 0.0, rp: 0.12, g: 1.0, ls: &[
-        L { g: G_NOI, a: 0.0005, r: 0.022, flt: FL_HP, c0: 6000.0, c1: 9000.0, ct: 0.02, v: 0.07, w: 0.3, rev: 0.02, ..D },
-        L { g: G_SIN, a: 0.0005, r: 0.03, f0: 3300.0, f1: 3000.0, ft: 0.03, v: 0.035, rev: 0.02, ..D },
+        L { g: G_NOI, a: 0.004, r: 0.05, rc: 1.5, flt: FL_BP, c0: 5200.0, c1: 7500.0, ct: 0.04, q: 0.9, v: 0.05, w: 0.4, rev: 0.04, tv: 0.2, ..D },
+        L { g: G_SIN, a: 0.003, r: 0.05, f0: 1320.0, f1: 1250.0, ft: 0.04, v: 0.014, rev: 0.04, ..D },
     ]},
+    // a rising triad in the key: soft triangles an octave lower than before
     Def { name: "combo", max: 2, duck: 0.0, rp: 0.0, g: 1.0, ls: &[
-        arp!(0.0, 12.0, G_SQR, 0.1, 0.09, -0.3),
-        arp!(0.05, 16.0, G_SQR, 0.1, 0.09, 0.0),
-        arp!(0.1, 19.0, G_SQR, 0.1, 0.09, 0.3),
-        arp!(0.15, 24.0, G_SQR, 0.25, 0.1, 0.0),
-        L { mus: 1, t0: 0.15, g: G_FM, a: 0.001, r: 0.6, f0: 24.0, f1: 24.0, fm: 3.5, i0: 1.5, i1: 0.0, v: 0.06, rev: 0.3, echo: 2, edt: 0.12, eg: 0.5, ..D },
+        arp!(0.0, 0.0, G_TRI, 0.12, 0.11, -0.3),
+        arp!(0.05, 4.0, G_TRI, 0.12, 0.11, 0.0),
+        arp!(0.1, 7.0, G_TRI, 0.12, 0.11, 0.3),
+        arp!(0.15, 12.0, G_TRI, 0.28, 0.12, 0.0),
+        L { mus: 1, t0: 0.15, g: G_FM, a: 0.002, r: 0.5, f0: 12.0, f1: 12.0, fm: 3.0, i0: 0.8, i1: 0.0, v: 0.045, rev: 0.3, echo: 2, edt: 0.12, eg: 0.5, ..D },
     ]},
     Def { name: "vague", max: 2, duck: 0.0, rp: 0.03, g: 1.0, ls: &[
         L { g: G_NOI, a: 0.35, h: 0.05, r: 0.1, rc: 1.0, flt: FL_BP, c0: 250.0, c1: 2600.0, ct: 0.4, q: 2.2, v: 0.3, w: 0.6, pan: -0.7, ps: 0.7, rev: 0.25, ..D },
@@ -292,7 +301,7 @@ pub const SFX_COEUR: usize = 26;
 
 /// Prepares a voice for one layer.
 #[allow(clippy::too_many_arguments)]
-pub fn start_layer(v: &mut Voice, l: &L, pitch: f32, gain: f32, pan: f32, bright_root: f32, tonic_root: f32, sr: f32) {
+pub fn start_layer(v: &mut Voice, l: &L, pitch: f32, gain: f32, pan: f32, bright_root: f32, tonic_root: f32, sr: f32, var: (f32, f32)) {
     v.l = *l;
     let (f0, f1) = match l.mus {
         1 => (bright_root * exp2(l.f0 / 12.0), bright_root * exp2(l.f1 / 12.0)),
@@ -302,8 +311,8 @@ pub fn start_layer(v: &mut Voice, l: &L, pitch: f32, gain: f32, pan: f32, bright
     let x = &mut v.x;
     x[0] = log2(max(f0 * pitch, 1.0));
     x[1] = log2(max(f1 * pitch, 1.0));
-    x[2] = log2(max(l.c0, 10.0));
-    x[3] = log2(max(l.c1, 10.0));
+    x[2] = log2(max(l.c0, 10.0)) + var.0 * l.tv;
+    x[3] = log2(max(l.c1, 10.0)) + var.0 * l.tv;
     x[4] = max(l.a * sr, 1.0);
     x[5] = x[4] + l.h * sr;
     x[6] = max(l.r * sr, 1.0);
@@ -317,7 +326,7 @@ pub fn start_layer(v: &mut Voice, l: &L, pitch: f32, gain: f32, pan: f32, bright
     x[14] = 0.0; // debris R
     x[15] = pan + l.pan;
     let p0 = x[15];
-    v.gain = l.v * gain;
+    v.gain = l.v * gain * if l.gv > 0.0 { db(var.1 * l.gv) } else { 1.0 };
     v.rev = l.rev;
     v.dly = 0.0;
     v.mono = !((l.g == G_NOI || l.g == G_CRK || l.g == G_SS) && l.w > 0.0);

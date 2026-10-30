@@ -1,6 +1,7 @@
 //! The engine: voice pools, sample-accurate scheduling of composers and delayed events,
 //! the music and effects buses, and the master chain.
 
+use crate::beam::Beam;
 use crate::comp::*;
 use crate::dsp::*;
 use crate::m::*;
@@ -252,6 +253,7 @@ pub struct SPend {
     pub pitch: f32,
     pub gain: f32,
     pub pan: f32,
+    pub var: (f32, f32),
 }
 
 pub struct Bufs {
@@ -328,6 +330,8 @@ pub struct Engine {
     pub mute: u32,
     /// Motifs the ending recalls: the title's and the last Néant sector's (secteur 9).
     pub mot: [Motif; 2],
+    /// The continuous beam voice (effects bus).
+    pub beam: Beam,
 }
 
 impl Engine {
@@ -376,6 +380,7 @@ impl Engine {
         self.rt = 2.5;
         self.tonic = 9;
         self.parent = 3;
+        self.beam.init(seed);
         self.ready = true;
     }
 
@@ -383,6 +388,10 @@ impl Engine {
 
     pub fn set_music(&mut self, scene: i32, sector: i32, seed: u32) {
         let sr = self.sr;
+        // the beam belongs to the fight: anything but a sector or its boss silences it
+        if !(scene == SC_SECTEUR as i32 || scene == SC_BOSS as i32) {
+            self.beam.off();
+        }
         if scene < 0 || scene > SC_FIN as i32 {
             for (i, c) in self.comps.iter_mut().enumerate() {
                 if c.on && !c.dying {
@@ -489,6 +498,7 @@ impl Engine {
         for p in self.sp.iter_mut() {
             p.used = false;
         }
+        self.beam.off();
         self.danger = false;
         self.slow = false;
     }
@@ -538,6 +548,8 @@ impl Engine {
         if d.rp > 0.0 {
             pitch *= 1.0 + d.rp * self.rng.bi();
         }
+        // timbre and level variation, drawn once for all the layers of this trigger
+        let var = if d.ls.iter().any(|l| l.tv > 0.0 || l.gv > 0.0) { (self.rng.bi(), self.rng.bi()) } else { (0.0, 0.0) };
         if d.ls.iter().any(|l| l.mus > 0) {
             // Musical effects stay in key: each semitone asked for becomes one step of the major
             // scale of the bright root, so a chain of pickups (pitch 1, 1.06, 1.12...) climbs the scale.
@@ -552,11 +564,11 @@ impl Engine {
                 let g = gain * if e == 0 { 1.0 } else { powf(l.eg, e as f32) };
                 let p = if e % 2 == 1 { -pan * 0.8 - 0.3 * l.pan.signum() } else { pan };
                 if delay <= 0.0 {
-                    self.start_layer(id as u8, li as u8, inst, pitch, g, p);
+                    self.start_layer(id as u8, li as u8, inst, pitch, g, p, var);
                 } else {
                     for sp in self.sp.iter_mut() {
                         if !sp.used {
-                            *sp = SPend { used: true, at: self.now + (delay * self.sr) as u64, id: id as u8, layer: li as u8, inst, pitch, gain: g, pan: p };
+                            *sp = SPend { used: true, at: self.now + (delay * self.sr) as u64, id: id as u8, layer: li as u8, inst, pitch, gain: g, pan: p, var };
                             break;
                         }
                     }
@@ -568,7 +580,8 @@ impl Engine {
         }
     }
 
-    fn start_layer(&mut self, id: u8, layer: u8, inst: u32, pitch: f32, gain: f32, pan: f32) {
+    #[allow(clippy::too_many_arguments)]
+    fn start_layer(&mut self, id: u8, layer: u8, inst: u32, pitch: f32, gain: f32, pan: f32, var: (f32, f32)) {
         // free voice, else the oldest
         let mut slot = usize::MAX;
         let mut oldest = u32::MAX;
@@ -593,7 +606,7 @@ impl Engine {
         v.reset_common(K_SFX, 255, 0, inst, inst.wrapping_mul(0x2545_f491) ^ layer as u32);
         v.sfx = id;
         v.inst = inst;
-        start_layer(v, &DEFS[id as usize].ls[layer as usize], pitch, gain, pan, bright_root, tonic_root, sr);
+        start_layer(v, &DEFS[id as usize].ls[layer as usize], pitch, gain, pan, bright_root, tonic_root, sr, var);
     }
 
     // ------------------------------------------------------------ audio
@@ -722,7 +735,7 @@ impl Engine {
                 let p = self.sp[si];
                 if p.used && p.at <= self.now {
                     self.sp[si].used = false;
-                    self.start_layer(p.id, p.layer, p.inst, p.pitch, p.gain, p.pan);
+                    self.start_layer(p.id, p.layer, p.inst, p.pitch, p.gain, p.pan, p.var);
                 }
             }
             if self.danger && self.heart <= 0.0 {
@@ -934,6 +947,8 @@ impl Engine {
             self.mlp[0] = Svf { s1: 0.0, s2: 0.0 };
             self.mlp[1] = Svf { s1: 0.0, s2: 0.0 };
         }
+        // the beam (nothing at all while it is silent)
+        self.beam.render(sr, self.tonic, self.sfxp, &mut b.sl, &mut b.sr, &mut b.srvl, &mut b.srvr, n);
         // effects reverb
         self.rev_s.process(&b.srvl, &b.srvr, &mut b.xl, &mut b.xr, n);
         let vm = self.vm;

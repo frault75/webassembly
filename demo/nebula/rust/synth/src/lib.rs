@@ -3,6 +3,7 @@
 //! (worklet.js) calls the exported functions below, then copies 128 stereo frames per call.
 #![no_std]
 
+mod beam;
 mod comp;
 mod dsp;
 mod engine;
@@ -135,6 +136,17 @@ pub extern "C" fn sfx(id: i32, pan: f32, pitch: f32, gain: f32) {
     let e = eng();
     if e.ready {
         e.sfx(id, pan, pitch, gain);
+    }
+}
+
+/// The continuous beam: call it every frame while the beam exists (on), burning a target (hit),
+/// with the ship's pan. Without a call for 0.5 s it turns itself off.
+#[no_mangle]
+pub extern "C" fn beam(on: i32, hit: i32, pan: f32) {
+    let e = eng();
+    if e.ready {
+        let sr = e.sr;
+        e.beam.set(on != 0, hit != 0, pan, sr);
     }
 }
 

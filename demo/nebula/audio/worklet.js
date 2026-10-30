@@ -7,7 +7,8 @@
 //                     script?: [timeSeconds, command][] (tests: commands applied at exact times),
 //                     stats?: boolean (post process() timings about once a second) }
 // commands: ['music', scene|null, sector, seed] ['int', x] ['danger', bool] ['slow', bool]
-//           ['vol', music, sfx] ['sfx', name, pan, pitch, gain] ['stop'] ['stats', bool]
+//           ['vol', music, sfx] ['sfx', name, pan, pitch, gain] ['beam', on, hit, pan]
+//           ['stop'] ['stats', bool]
 
 const BLOCK = 128;
 const PERF = typeof globalThis.performance === "object" && typeof globalThis.performance.now === "function";
@@ -88,6 +89,9 @@ class NebulaSynth extends AudioWorkletProcessor {
         if (id !== undefined) x.sfx(id, +c[2] || 0, +c[3] || 1, c[4] == null ? 1 : +c[4]);
         break;
       }
+      case "beam":
+        if (x.beam) x.beam(c[1] ? 1 : 0, c[2] ? 1 : 0, +c[3] || 0);
+        break;
       case "stop":
         x.stop();
         break;

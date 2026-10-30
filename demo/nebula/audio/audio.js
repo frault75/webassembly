@@ -9,6 +9,7 @@
 //   audio.music("fin", { seed: run.seed });                  // the ending, then the credits
 //   audio.intensity(0.6);
 //   audio.sfx("tir", { pan: -0.2 });
+//   audio.beam({ on: true, hit: false, pan: 0.1 });            // every frame (continuous beam)
 //
 // Every call is a safe no-op before unlock() and when Web Audio, AudioWorklet or WebAssembly
 // is missing; nothing here throws. Files: worklet.js (processor), synth.wasm (SIMD build),
@@ -97,6 +98,7 @@ const S = {
   awayAt: 0, // when the page went away (hidden, pagehide, blur on iOS)
   asked: "run", // what we last asked the context: "run" or "suspend"
   rebuilds: 0,
+  beam: { on: false, hit: false, pan: 0, t: 0 }, // what the audio thread was last told
 };
 
 // ---------------------------------------------------------------- helpers
@@ -158,6 +160,15 @@ function snapshot() {
 
 function running() {
   return !!(S.node && S.ctx && S.ctx.state === "running" && !S.held && !S.hidden);
+}
+
+// The beam goes silent at once (pause, hidden page, stop, scene change).
+function beamOff() {
+  const B = S.beam;
+  if (!B.on) return;
+  B.on = false;
+  B.hit = false;
+  post(["beam", false, false, B.pan]);
 }
 
 // ---------------------------------------------------------------- loading
@@ -277,6 +288,7 @@ function start(ctx) {
   S.node = null;
   S.ready = false;
   S.q = []; // the snapshot carries the state; pending effects are dropped
+  S.beam.on = false; // a new synth has no beam until the game asks again
   const gen = ++S.gen;
   S.loading = load(ctx, gen).catch((e) => {
     if (gen !== S.gen) return; // an old context failing after its replacement: ignore it
@@ -363,6 +375,7 @@ function listen() {
     S.hidden = hidden;
     if (hidden) {
       goneAway();
+      beamOff();
       if (S.ctx) suspendCtx();
     } else {
       cameBack();
@@ -440,6 +453,8 @@ export const audio = {
     const want = scene == null ? null : { scene, sector: clamp(Math.floor(num(+sector, 0)), 0, 9), seed: seedOf(seed) };
     const key = want ? `${want.scene}|${want.sector}|${want.seed}` : null;
     if (key === S.wantKey) return;
+    // the synth silences the beam outside a sector or its boss: the next call starts it again
+    if (!want || (want.scene !== "secteur" && want.scene !== "boss")) S.beam.on = false;
     S.want = want;
     S.wantKey = key;
     post(["music", want && want.scene, want ? want.sector : 0, want ? want.seed : 0]);
@@ -476,7 +491,33 @@ export const audio = {
     post(["sfx", name, clamp(num(o.pan, 0), -1, 1), clamp(num(o.pitch, 1), 0.25, 4), clamp(num(o.gain, 1), 0, 2)]);
   }),
 
+  // The continuous beam ("Faisceau"): call it every frame with { on, hit, pan }: on while the
+  // ship has the beam and it fires, hit while it burns a target, pan like sfx. Cheap: only
+  // changes reach the audio thread (and a keep-alive every 150 ms while on). If the calls stop
+  // for 0.5 s the beam turns itself off; pause, suspend, a hidden page, stop() and any scene but
+  // "secteur" / "boss" silence it at once (and keep it off while they last).
+  beam: safe((o) => {
+    const B = S.beam;
+    const fight = !!S.want && (S.want.scene === "secteur" || S.want.scene === "boss");
+    const on = !!(o && o.on) && fight && running();
+    if (!on && !B.on) return;
+    const hit = on && !!o.hit;
+    const pan = on ? clamp(num(+o.pan, 0), -1, 1) : B.pan;
+    const t = now();
+    if (on === B.on && hit === B.hit) {
+      if (!on) return;
+      const moved = Math.abs(pan - B.pan) >= 0.02 && t - B.t >= 30;
+      if (!moved && t - B.t < 150) return;
+    }
+    B.on = on;
+    B.hit = hit;
+    B.pan = pan;
+    B.t = t;
+    post(["beam", on, hit, pan]);
+  }),
+
   stop: safe(() => {
+    S.beam.on = false;
     S.want = null;
     S.wantKey = null;
     S.danger = false;
@@ -485,6 +526,7 @@ export const audio = {
   }),
 
   suspend: safe(() => {
+    beamOff();
     S.held = true;
     if (S.ctx) suspendCtx();
   }),
