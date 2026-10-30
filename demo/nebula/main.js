@@ -17,7 +17,7 @@ const params = new URLSearchParams(location.search);
 // ---------------------------------------------------------------- saving
 
 const SAVE_KEY = "nebula.v1";
-const DEFAULTS = { credits: 0, best: 0, ship: 0, unlocked: [true, false, false, false], musique: 70, effets: 85, sensibilite: 120, qualite: "auto", decor: "doux", jour: { date: "", best: 0 }, parties: 0, vuConsigne: false, record: { secteur: 0 } };
+const DEFAULTS = { credits: 0, best: 0, ship: 0, unlocked: [true, false, false, false], musique: 70, effets: 85, sensibilite: 120, qualite: "auto", decor: "doux", jour: { date: "", best: 0 }, parties: 0, vuConsigne: false, record: { secteur: 0 }, fin: { vues: 0, temps: 0 } };
 // How bright the sky and the gas are: the softer, the easier the bullets are to read.
 const DECOR = { vif: 1, doux: 0.72, sombre: 0.45 };
 const save = (() => {
@@ -54,6 +54,7 @@ let timeScale = 1;
 let timeTarget = 1;
 let ending = 0; // seconds since the run ended (death)
 let clearedAt = -1;
+let epilogue = null; // the ending after the tenth boss: { t, next } (seconds, index of the next step)
 const levelsWaiting = [];
 const input = { mode: 0, tx: 180, ty: 560, dx: 0, dy: 0, buttons: 0, lead: -1, pointers: new Map(), keys: new Set(), pad: false, padPrev: [], mouse: false };
 
@@ -140,7 +141,8 @@ function toTitle() {
   const sector = params.has("secteur") ? Number(params.get("secteur")) % SECTORS.length : Math.floor(Math.random() * SECTORS.length);
   engine.init(seedNow(), save.ship, sector, true);
   engine.step(0);
-  $(".val-record").textContent = fmt(save.best);
+  // A star once the end has been seen.
+  $(".val-record").textContent = `${save.fin?.vues ? "★ " : ""}${fmt(save.best)}`;
   $(".val-vaisseau").textContent = SHIPS[save.ship].name;
   $(".val-cristaux").textContent = `${fmt(save.credits)} cristaux`;
   $(".val-jour").textContent = save.jour.date === today() && save.jour.best ? `Record ${fmt(save.jour.best)}` : new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
@@ -330,6 +332,103 @@ function nextSector() {
   announce(sectorLabel(s, h[HUD.loop]), SECTORS[s].name, SECTORS[s].place);
   audio.music("secteur", { sector: s, seed: (run.seed + run.cleared) & 0xffff });
   audio.sfx("secteur");
+}
+
+// ---------------------------------------------------------------- the ending
+
+// The ship escapes through hyperspace, a white flash, a few lines, the title, then the victory.
+const EPILOGUE = [
+  [3.6, "L'Architecte est tombé."],
+  [6.4, "Le Néant se referme derrière vous."],
+  [9.2, "Au-delà de la dernière nébuleuse, il n'y a plus de guerre."],
+  [12.0, "Seulement la lumière."],
+];
+function playEnding() {
+  mode = "epilogue";
+  clearedAt = -1;
+  choosing = null;
+  epilogue = { t: 0, start: performance.now(), next: 0, flash: false };
+  $("#epilogue .lignes").innerHTML = "";
+  show("epilogue");
+  $("#hud .boss").classList.remove("vu");
+  audio.danger(false);
+  audio.intensity(0.2);
+  // A scene of its own if the synthesizer has it; otherwise the victory music goes on.
+  audio.music("fin", { seed: run.seed & 0xffff });
+}
+function epilogueStep(dt) {
+  const e = epilogue;
+  // Real time, so a slow frame never stretches the sequence.
+  e.t = (performance.now() - e.start) / 1000;
+  // The ship comes to the middle, then rushes up and out while the stars streak past.
+  const y = e.t < 1.6 ? 470 : Math.max(20, 470 - (e.t - 1.6) * 520);
+  engine.input(0, 180, y, 0);
+  if (e.t > 1.6 && Math.floor((e.t - 1.6) / 1.4) !== Math.floor((e.t - 1.6 - dt) / 1.4)) renderer.jump();
+  if (!e.flash && e.t > 2.4) {
+    e.flash = true;
+    engine.hidePlayer(true); // gone, in the flash
+    $("#fondu").classList.add("blanc");
+    audio.sfx("secteur");
+    setTimeout(() => $("#fondu").classList.remove("blanc"), 450);
+  }
+  const box = $("#epilogue .lignes");
+  while (e.next < EPILOGUE.length && e.t >= EPILOGUE[e.next][0]) {
+    const p = document.createElement("p");
+    p.textContent = EPILOGUE[e.next][1];
+    box.append(p);
+    e.next++;
+  }
+  if (e.next === EPILOGUE.length && e.t >= 15) {
+    e.next++;
+    box.insertAdjacentHTML("beforeend", `<div class="titre-fin">NÉBULA</div><div class="sous-fin" style="animation-delay: 1.2s">Fin</div>`);
+  }
+  if (e.t >= 20.5) finishGame();
+}
+// A tap skips straight to the victory.
+$("#epilogue").addEventListener("click", () => mode === "epilogue" && epilogue.t > 1 && finishGame());
+
+function finishGame() {
+  if (mode !== "epilogue") return;
+  const h = engine.hud();
+  mode = "fin";
+  epilogue = null;
+  run.cleared++;
+  const score = Math.floor(h[HUD.score]);
+  const t = Math.floor(h[HUD.time]);
+  // Everything a run brings, plus the reward for seeing the end.
+  const bonus = 1000;
+  const gain = Math.floor(h[HUD.credits] + h[HUD.score] / 5000 + 25 * run.cleared) + bonus;
+  const record = score > save.best;
+  const fastest = !save.fin.temps || t < save.fin.temps;
+  save.best = Math.max(save.best, score);
+  save.credits += gain;
+  save.parties++;
+  save.fin.vues++;
+  if (fastest) save.fin.temps = t;
+  save.record.secteur = Math.max(save.record.secteur, SECTORS.length);
+  if (run.daily) {
+    if (save.jour.date !== today()) save.jour = { date: today(), best: 0 };
+    save.jour.best = Math.max(save.jour.best, score);
+  }
+  store();
+  const duree = (s) => `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}`;
+  $(".val-vic-sur").textContent = `${run.daily ? "Défi du jour · " : ""}Les dix secteurs · ${SHIPS[run.ship].name}`;
+  $(".val-vic-score").textContent = fmt(score);
+  $(".val-vic-record").hidden = !record;
+  $(".val-vic-chiffres").innerHTML = rows([
+    ["Secteurs", `${SECTORS.length} / ${SECTORS.length}`],
+    ["Durée", duree(t) + (fastest && save.fin.vues > 1 ? " · record" : "")],
+    ["Niveau", h[HUD.level]],
+    ["Destructions", fmt(h[HUD.kills])],
+    ["Frôlements", fmt(h[HUD.grazes])],
+    ["Fins vues", save.fin.vues],
+  ]);
+  $(".val-vic-gain").textContent = `+${fmt(gain)} cristaux (dont ${fmt(bonus)} pour la fin) · ${fmt(save.credits)} au total`;
+  shareText = `J'ai terminé Nébula : les dix secteurs en ${duree(t)}, ${fmt(score)} points, avec ${/^[AEIOUÉ]/.test(SHIPS[run.ship].name) ? "l'" : "le "}${SHIPS[run.ship].name}.`;
+  $(".val-partage").textContent = "";
+  paint($("#victoire .gain canvas"), "cristal");
+  $("#fondu").classList.remove("blanc");
+  show("victoire");
 }
 
 function rows(list) {
@@ -1004,6 +1103,7 @@ function loop(now) {
   if (!frozen) {
     if (mode === "jeu" && playing()) sendInput();
     else if (mode === "jeu") engine.input(0, input.tx, input.ty, 0);
+    else if (mode === "epilogue") epilogueStep(dt);
     const t0 = performance.now();
     const ev = engine.step(dt);
     perf.step += performance.now() - t0;
@@ -1027,7 +1127,8 @@ function loop(now) {
     }
     if (clearedAt >= 0 && !shown("bilan") && !choosing) {
       clearedAt += dt;
-      if (clearedAt > 1.4) openCleared();
+      // After the tenth boss there is no next sector: the game ends.
+      if (clearedAt > 1.4) (h[HUD.sector] === SECTORS.length - 1 ? playEnding() : openCleared());
     }
     intensityT -= dt;
     if (intensityT <= 0) {
@@ -1046,7 +1147,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden && playing()) setPause(true);
   last = 0;
 });
-window.addEventListener("resize", () => resize());
+window.addEventListener("resize", () => renderer && resize());
 
 // ---------------------------------------------------------------- boot
 

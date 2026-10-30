@@ -84,6 +84,7 @@ pub struct Player {
     pub pending_levels: i32,
     pub bomb_pressed: bool,
     pub od_pressed: bool,
+    pub hidden: bool, // gone into hyperspace (the ending)
     pub alive: bool,
     pub engine_t: f32,
 }
@@ -141,6 +142,7 @@ impl Player {
             pending_levels: 0,
             bomb_pressed: false,
             od_pressed: false,
+            hidden: false,
             alive: true,
             engine_t: 0.0,
         }
@@ -297,6 +299,9 @@ pub fn update(g: &mut Game, dt: f32) {
             g.waves.push(Wave { x, y, t: 0.0, max: 0.6, size: 160.0, strength: 1.0 });
             g.event(ev::OVERDRIVE, x, y, 0.0, 0.0);
         }
+    }
+    if g.player.hidden {
+        return; // in hyperspace: no engines, no guns
     }
     engine_trail(g, dt);
     fire(g, dt);

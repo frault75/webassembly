@@ -100,7 +100,7 @@ impl Game {
 
         // The player.
         let p = &self.player;
-        if p.alive {
+        if p.alive && !p.hidden {
             let blink = if p.invul > 0.0 && !self.attract { if (t * 24.0).sin() > 0.0 { 1.0 } else { 0.35 } } else { 1.0 };
             let col = p.color();
             let od = p.od_time > 0.0;

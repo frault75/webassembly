@@ -114,6 +114,12 @@ pub extern "C" fn skip_to_boss() {
     }
 }
 
+// The ending: the ship leaves for hyperspace and is no longer drawn.
+#[no_mangle]
+pub extern "C" fn hide_player(on: u32) {
+    game().player.hidden = on != 0;
+}
+
 // For tests: the lasers on screen and which way each one sweeps.
 #[no_mangle]
 pub extern "C" fn laser_count() -> u32 {

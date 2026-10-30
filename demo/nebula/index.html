@@ -196,6 +196,20 @@
   .gain { display: flex; align-items: center; gap: 10px; margin-top: 16px; font-weight: 700; color: #9fe9ff; }
   .gain canvas { width: 22px; height: 22px; }
 
+  /* the ending: a white flash, lines of text over the stars, then the victory */
+  #fondu { position: fixed; inset: 0; z-index: 20; pointer-events: none; background: #fff; opacity: 0; transition: opacity 0.9s ease-out; }
+  #fondu.blanc { opacity: 0.92; transition: opacity 0.35s ease-in; }
+  #epilogue { z-index: 15; background: radial-gradient(ellipse at 50% 45%, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.82)); cursor: pointer; }
+  #epilogue .lignes { position: absolute; left: 50%; top: 50%; width: min(420px, calc(100vw - 48px)); transform: translate(-50%, -50%); text-align: center; }
+  #epilogue p { margin: 0 0 22px; font: 500 clamp(16px, 4.6vw, 21px)/1.5 "Chakra Petch", sans-serif; letter-spacing: 0.04em; color: rgba(230, 240, 255, 0.92); text-shadow: 0 0 18px rgba(120, 180, 255, 0.35); opacity: 0; animation: ligne 1.6s cubic-bezier(.2, .8, .2, 1) both; }
+  #epilogue .titre-fin { margin-top: 34px; font: 400 clamp(34px, 11vw, 56px)/1 "Michroma", sans-serif; letter-spacing: 0.36em; margin-right: -0.36em; color: #fff; text-shadow: 0 0 40px rgba(150, 210, 255, 0.6); opacity: 0; animation: ligne 2.4s cubic-bezier(.2, .8, .2, 1) both; }
+  #epilogue .sous-fin { margin-top: 14px; font-size: 11px; letter-spacing: 0.6em; margin-right: -0.6em; text-transform: uppercase; color: var(--doux); opacity: 0; animation: ligne 2s ease both; }
+  #epilogue .passer { position: absolute; left: 0; right: 0; bottom: calc(var(--bas, 0px) + 22px); text-align: center; font-size: 10px; letter-spacing: 0.3em; text-transform: uppercase; color: rgba(200, 215, 235, 0.4); }
+  @keyframes ligne { from { opacity: 0; transform: translateY(10px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+  #victoire h2 { letter-spacing: 0.3em; }
+  #victoire .generique { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--trait); font-size: 12px; line-height: 1.7; color: var(--doux); text-align: center; }
+  #victoire .generique b { display: block; margin-bottom: 4px; font: 400 13px "Michroma", sans-serif; letter-spacing: 0.3em; color: var(--texte); }
+
   /* hangar */
   .vaisseaux { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px; }
   .vaisseaux button { position: relative; aspect-ratio: 1 / 1.15; display: grid; place-items: center; background: rgba(12, 18, 32, 0.6); clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px)); }
@@ -296,6 +310,11 @@
 </section>
 <div id="voile"></div>
 <div id="annonces"></div>
+<div id="fondu"></div>
+<section id="epilogue" class="ecran">
+  <div class="lignes"></div>
+  <div class="passer">Toucher pour passer</div>
+</section>
 <div id="consigne"><div class="doigt"></div><div class="petit">Glissez n'importe où pour piloter</div></div>
 
 <section id="choix" class="ecran panneau">
@@ -344,6 +363,31 @@
       <button class="bouton" data-action="partager" style="--c: var(--or)"><span>Partager</span><small class="val-partage"></small></button>
       <button class="bouton" data-action="hangar" style="--c: #b98bff"><span>Hangar</span><span class="fleche"></span></button>
       <button class="bouton" data-action="accueil" style="--c: rgba(255,255,255,0.5)"><span>Accueil</span><span class="fleche"></span></button>
+    </div>
+  </div>
+</section>
+
+<section id="victoire" class="ecran panneau">
+  <div class="col entre">
+    <div class="petit val-vic-sur">Les dix secteurs</div>
+    <h2>Victoire</h2>
+    <div class="petit">Score</div>
+    <div class="gros val-vic-score">0</div>
+    <div class="record-neuf val-vic-record" hidden>Nouveau record</div>
+    <div class="chiffres val-vic-chiffres" style="margin-top: 14px"></div>
+    <div class="gain"><canvas width="44" height="44"></canvas><span class="val-vic-gain"></span></div>
+    <div class="generique">
+      <b>NÉBULA</b>
+      Un shoot'em up en WebAssembly.<br>
+      Le combat, le gaz de la nébuleuse et la musique tournent en Rust compilé en WebAssembly ;<br>
+      les vaisseaux, les boss et chaque note sont créés en direct, sans une seule image ni un seul fichier son.<br>
+      Merci d'avoir joué.
+    </div>
+    <div class="actions">
+      <button class="bouton principal" data-action="accueil"><span>Retour à l'accueil</span><span class="fleche"></span></button>
+      <button class="bouton" data-action="partager" style="--c: var(--or)"><span>Partager</span><small class="val-partage"></small></button>
+      <button class="bouton" data-action="rejouer"><span>Rejouer</span><span class="fleche"></span></button>
+      <button class="bouton" data-action="hangar" style="--c: #b98bff"><span>Hangar</span><span class="fleche"></span></button>
     </div>
   </div>
 </section>

@@ -131,7 +131,7 @@ test('every boss can be beaten: its death clears the sector', () => {
   }
 });
 
-test('a cleared sector leads to the next, and the tenth loops back harder', () => {
+test('a cleared sector leads to the next; past the tenth the engine would count a loop (the page ends the game there)', () => {
   const e = fresh();
   e.init(5, 0, 4, false);
   e.step(1 / 60);
