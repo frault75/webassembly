@@ -108,8 +108,10 @@ const W = {
       "<b>Mouse</b>: the ship follows the pointer, <b>right click</b> bomb, <b>left click</b> overdrive.<br>" +
       "<b>Keyboard</b>: arrows or WASD, <b>Space</b> bomb, <b>Shift</b> overdrive, <b>Esc</b> pause.<br>" +
       "<b>Gamepad</b>: left stick, <b>A</b> bomb, <b>B</b> overdrive.<br>" +
-      "<b>Glowing rings</b> mark what you can pick up: experience, crystals, repairs, bombs.",
+      "<b>Glowing rings</b> mark what you can pick up: experience, crystals, repairs, bombs.<br>" +
+      "<b>iPhone</b>: Share → Add to Home Screen, and the game opens full screen like an app.",
     back: "Back",
+    rotate: "Turn your phone upright to play",
   },
   fr: {
     "load.init": "Initialisation",
@@ -216,8 +218,10 @@ const W = {
       "<b>Souris</b> : le vaisseau suit le pointeur, <b>clic droit</b> bombe, <b>clic gauche</b> surcharge.<br>" +
       "<b>Clavier</b> : flèches ou ZQSD, <b>Espace</b> bombe, <b>Maj</b> surcharge, <b>Échap</b> pause.<br>" +
       "<b>Manette</b> : stick gauche, <b>A</b> bombe, <b>B</b> surcharge.<br>" +
-      "<b>Les anneaux lumineux</b> entourent ce qui se ramasse : expérience, cristaux, réparations, bombes.",
+      "<b>Les anneaux lumineux</b> entourent ce qui se ramasse : expérience, cristaux, réparations, bombes.<br>" +
+      "<b>iPhone</b> : Partager → Sur l'écran d'accueil, et le jeu s'ouvre en plein écran comme une appli.",
     back: "Retour",
+    rotate: "Tournez votre téléphone en portrait pour jouer",
   },
 };
 

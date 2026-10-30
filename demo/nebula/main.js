@@ -15,6 +15,7 @@ const fmt = (n) => Math.floor(n).toLocaleString(locale());
 // 1.2 in English, 1,2 in French.
 const dec = (n, d = 1) => (getLang() === "fr" ? n.toFixed(d).replace(".", ",") : n.toFixed(d));
 const ROMAN = ["I", "II", "III", "IV", "V"];
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const params = new URLSearchParams(location.search);
 
 // ---------------------------------------------------------------- saving
@@ -1152,6 +1153,11 @@ function loop(now) {
   const f = engine.frame();
   const t2 = performance.now();
   if (frozen) f.shake = 0;
+  // Players who ask their system for less motion get a gentler camera and softer flashes.
+  if (calm.matches) {
+    f.shake *= 0.3;
+    f.flash *= 0.4;
+  }
   renderer.draw(f);
   perf.prep += t2 - t1;
   perf.draw += performance.now() - t2;
@@ -1181,6 +1187,9 @@ function loop(now) {
   adapt(dt);
 }
 
+// A phone turned sideways shows the "turn it back" screen (CSS); the run waits under it.
+const sideways = matchMedia("(orientation: landscape) and (max-height: 500px) and (pointer: coarse)");
+sideways.addEventListener?.("change", () => sideways.matches && playing() && setPause(true));
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && playing()) setPause(true);
   last = 0;

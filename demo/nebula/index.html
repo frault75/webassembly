@@ -7,6 +7,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Nébula</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icones/icone-180.png">
+<link rel="icon" href="icones/icone-32.png">
 <style>
   @font-face { font-family: "Michroma"; src: url(polices/michroma-400.woff2) format("woff2"); font-display: swap; }
   @font-face { font-family: "Chakra Petch"; src: url(polices/chakra-petch-500.woff2) format("woff2"); font-weight: 500; font-display: swap; }
@@ -61,6 +64,13 @@
   @media (hover: hover) { .bouton:hover { background: color-mix(in srgb, var(--c) 22%, rgba(14, 20, 34, 0.6)); } }
   .bouton[disabled] { opacity: 0.4; pointer-events: none; }
   .fleche { width: 14px; height: 14px; border-top: 2px solid currentColor; border-right: 2px solid currentColor; transform: rotate(45deg); opacity: 0.6; flex: none; }
+
+  /* ---------- a phone held sideways: the field would be a sliver, so we ask for portrait ---------- */
+  #tourner { position: fixed; inset: 0; z-index: 60; display: none; place-items: center; align-content: center; gap: 22px; background: var(--fond); text-align: center; padding: 0 24px; }
+  #tourner .tel { width: 34px; height: 58px; border: 2px solid var(--texte); border-radius: 8px; position: relative; animation: tourner 2.4s ease-in-out infinite; }
+  #tourner .tel::after { content: ""; position: absolute; left: 50%; bottom: 5px; width: 10px; height: 2px; margin-left: -5px; border-radius: 1px; background: var(--texte); }
+  @keyframes tourner { 0%, 20% { transform: rotate(-90deg); } 50%, 85% { transform: rotate(0deg); } 100% { transform: rotate(-90deg); } }
+  @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) { #tourner { display: grid; } }
 
   /* ---------- loading ---------- */
   #chargement { display: grid; place-items: center; background: var(--fond); z-index: 50; transition: opacity 0.8s; }
@@ -257,6 +267,8 @@
 </head>
 <body>
 <canvas id="scene"></canvas>
+
+<div id="tourner"><div class="tel"></div><div class="petit" data-t="rotate">Turn your phone upright to play</div></div>
 
 <section id="chargement" class="ecran ouvert">
   <div class="boite">
