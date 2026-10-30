@@ -32,8 +32,8 @@ export const SKIES = [
   { deep: [0.005, 0.012, 0.010], a: [0.2, 0.65, 0.45], b: [0.3, 0.36, 0.42], c: [0.45, 1.0, 0.7], amount: 0.42, planet: [0.0, 0.0, 1.0, 0.0], planetCol: [0.3, 0.5, 0.4], rings: 0, station: 1, veins: 1, sun: 0, dust: 0.5 },
   // La Tempête: inside a gas giant, lightning in the clouds.
   { deep: [0.012, 0.008, 0.03], a: [0.5, 0.3, 1.0], b: [0.22, 0.32, 0.85], c: [1.0, 0.88, 0.45], amount: 0.65, planet: [0.5, 1.05, 300.0, 1.0], planetCol: [0.5, 0.38, 0.85], rings: 0, station: 0, veins: 0, sun: 0, dust: 0.9, storm: 1 },
-  // Le Néant: almost nothing, one far light.
-  { deep: [0.004, 0.004, 0.006], a: [0.65, 0.58, 0.5], b: [0.22, 0.22, 0.32], c: [1.0, 0.86, 0.56], amount: 0.32, planet: [0.0, 0.0, 1.0, 0.0], planetCol: [1.0, 1.0, 1.0], rings: 0, station: 0, veins: 0, sun: 1, dust: 0.3 },
+  // Le Néant: almost nothing; faint gold dust in the black.
+  { deep: [0.003, 0.003, 0.005], a: [0.55, 0.48, 0.4], b: [0.2, 0.2, 0.3], c: [0.9, 0.76, 0.5], amount: 0.28, planet: [0.0, 0.0, 1.0, 0.0], planetCol: [1.0, 1.0, 1.0], rings: 0, station: 0, veins: 0, sun: 0, dust: 0.5 },
 ];
 
 const VERT_FULL = `#version 300 es

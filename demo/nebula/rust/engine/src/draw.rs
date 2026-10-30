@@ -154,8 +154,10 @@ impl Game {
             put(&mut add, b.x, b.y, a, b.w, b.h, b.sprite, 0.0, 1.0, c, 0.45 + 0.55 * dim);
         }
 
-        // Enemy bullets: a dark backing, a coloured halo and a bright core.
+        // Enemy bullets: a dark backing, a coloured halo and a bright core. When the screen is full,
+        // the halos soften (hundreds of them added up to a white haze); the cores stay as bright.
         let n = self.eb.n;
+        let halo = (160.0 / (n as f32).max(160.0)).sqrt();
         for i in 0..n {
             let (x, y) = (self.eb.x[i], self.eb.y[i]);
             let c = self.eb.col[i];
@@ -166,7 +168,7 @@ impl Game {
             let fade = clamp(self.eb.life[i] * 8.0, 0.0, 1.0);
             // A soft dark backing keeps them readable over the bright gas.
             put(&mut lit, x, y, 0.0, s * 2.2, s * 2.2, S::Lueur, 0.0, 0.0, Rgb(0.0, 0.0, 0.0), 0.75 * fade);
-            put(&mut add, x, y, 0.0, s * 2.3, s * 2.3, S::Lueur, 0.0, 0.0, c, 0.5 * fade);
+            put(&mut add, x, y, 0.0, s * 2.3, s * 2.3, S::Lueur, 0.0, 0.0, c, 0.5 * fade * halo);
             put(&mut add, x, y, rot, s, if spr == S::BalleAiguille { s * 1.4 } else { s }, spr, 0.0, 1.0, c.mix(WHITE, 0.55), fade);
         }
 
@@ -182,7 +184,7 @@ impl Game {
                 put(&mut add, l.x, l.y, t * 4.0, 24.0 * k, 24.0 * k, S::EclatLumiere, 0.0, 0.0, l.col, k);
             } else {
                 let fade = clamp((l.charge + l.dur - l.t) * 6.0, 0.0, 1.0);
-                put(&mut add, mid.0, mid.1, rot, l.width * 3.5, l.len, S::Lueur, 0.0, 0.0, l.col, 0.6 * fade);
+                put(&mut add, mid.0, mid.1, rot, l.width * 3.0, l.len, S::Lueur, 0.0, 0.0, l.col, 0.45 * fade);
                 put(&mut add, mid.0, mid.1, rot, l.width, l.len, S::TirRail, 0.0, 1.0, l.col.mix(WHITE, 0.7), fade);
                 put(&mut add, l.x, l.y, t * 6.0, 40.0, 40.0, S::EclatLumiere, 0.0, 0.0, l.col.mix(WHITE, 0.4), fade);
             }

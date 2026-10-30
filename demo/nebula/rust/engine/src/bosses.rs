@@ -31,7 +31,7 @@ fn laser(g: &mut Game, owner: &Enemy, slot: i32, ox: f32, oy: f32, angle: f32, s
 
 // A lightning strike from the top of the screen at x: a thin warning, then a short bolt.
 fn strike(g: &mut Game, x: f32, col: Rgb, charge: f32) {
-    g.lasers.push(Laser { x, y: -20.0, angle: HALF_PI, sweep: 0.0, len: 900.0, width: 18.0, t: 0.0, charge, dur: 0.35, owner: -1, owner_gen: 0, col, ox: 0.0, oy: 0.0 });
+    g.lasers.push(Laser { x, y: -20.0, angle: HALF_PI, sweep: 0.0, len: 900.0, width: 10.0, t: 0.0, charge, dur: 0.35, owner: -1, owner_gen: 0, col, ox: 0.0, oy: 0.0 });
 }
 
 // A ring with a gap to slip through, at a random place.
@@ -213,6 +213,7 @@ pub fn spawn(g: &mut Game, sector: usize) {
                 h.timer = 2.0 + i as f32 * 0.6;
                 h.a = W * (0.2 + 0.2 * i as f32);
                 h.b = 230.0;
+                h.mirror = i % 2 == 1; // a right hand for every left one
                 child(g, h);
             }
         }
@@ -430,7 +431,7 @@ pub fn update_part(g: &mut Game, i: usize, e: &mut Enemy, dt: f32) {
             let r = b.d;
             e.x = b.x + a.cos() * r;
             e.y = b.y + a.sin() * r;
-            e.angle = a + HALF_PI;
+            e.angle = a; // the glowing tip outward
             e.glow = 1.2 + 0.8 * (b.t * 9.0 + e.c).sin().abs();
             e.timer -= dt;
             if e.timer <= 0.0 && b.invul <= 0.0 {
@@ -454,7 +455,12 @@ pub fn update_part(g: &mut Game, i: usize, e: &mut Enemy, dt: f32) {
             if e.timer <= 0.0 && b.invul <= 0.0 {
                 e.timer = g.rng.range(1.3, 2.2) - 0.2 * phase as f32;
                 let a = g.aim(e.x, e.y);
-                match g.rng.int(0, 3) {
+                // A beam only while the screen is not already crossed by several.
+                let mut pick = g.rng.int(0, 3);
+                if pick == 2 && g.lasers.len() >= 3 {
+                    pick = 0;
+                }
+                match pick {
                     0 => g.fan(e.x, e.y + 30.0, a, 5 + phase as i32, 0.7, 175.0 * bs, S::BalleLosange, col2),
                     1 => {
                         let off = g.rng.range(0.0, TAU);
@@ -491,13 +497,14 @@ fn hammer(g: &mut Game, e: &mut Enemy, b: &Enemy, dt: f32) {
     e.timer -= dt;
     match e.state {
         0 => {
-            let want = HALF_PI + s * (0.18 + 0.08 * (b.t * 1.5 + e.part as f32).sin());
+            // Hanging a little outward, swaying.
+            let want = HALF_PI - s * (0.12 + 0.08 * (b.t * 1.5 + e.part as f32).sin());
             e.angle += (want - e.angle) * (4.0 * dt).min(1.0);
             e.glow = 1.0;
         }
         1 => {
             // Raised high and outward; the head glows white as it is about to fall.
-            let up = HALF_PI + s * 1.35;
+            let up = HALF_PI - s * 1.35;
             e.angle += (up - e.angle) * (7.0 * dt).min(1.0);
             e.glow = 1.0 + 3.0 * (1.0 - e.timer / 0.75).clamp(0.0, 1.0);
             if e.timer <= 0.0 {
@@ -1078,11 +1085,11 @@ fn architect(g: &mut Game, slot: i32, e: &mut Enemy, phase: u8, dt: f32) {
         let sweep = g.rng.range(0.35, 0.5) * g.rng.sign();
         let a = g.aim(x, y) - sweep * 1.1 + g.rng.range(-0.2, 0.2);
         let owner = e.clone();
-        laser(g, &owner, slot, 0.0, -10.0, a, sweep, 18.0, 1.0, 1.8, cols[1]);
+        laser(g, &owner, slot, 0.0, -16.5, a, sweep, 14.0, 1.0, 1.8, cols[1]);
     }
     // Spirals from the mask, turning either way.
     e.c += [0.21, 0.25, 0.29, 0.33][phase as usize] * e.spin;
-    if g.rng.chance(dt * [6.0, 8.0, 10.0, 12.0][phase as usize]) {
+    if g.rng.chance(dt * [6.0, 7.5, 8.5, 9.0][phase as usize]) {
         let arms = 3 + phase as i32;
         for k in 0..arms {
             g.bullet(x, y, e.c + TAU * k as f32 / arms as f32, 115.0 * bs, S::BalleEtoile, cols[k as usize % 3]);

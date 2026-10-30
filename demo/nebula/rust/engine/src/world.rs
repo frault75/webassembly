@@ -550,8 +550,8 @@ pub const PALETTES: [Palette; SECTORS] = [
     Palette { bullets: [hex(0x9aff6a), hex(0xff4a6a), hex(0xe6f2ff)], gas: [hex(0x1a9a6a), hex(0x2a4a46), hex(0x4a7a6a)], accent: hex(0x6aff9a) },
     // La Tempête: violet storm, lightning-yellow and white bullets.
     Palette { bullets: [hex(0xffe04a), hex(0xc88aff), hex(0xffffff)], gas: [hex(0x4a2ab8), hex(0x2a4ab8), hex(0x8a6a2a)], accent: hex(0xffe04a) },
-    // Le Néant: almost nothing; gold, white and red bullets.
-    Palette { bullets: [hex(0xffd27a), hex(0xffffff), hex(0xff4a5a)], gas: [hex(0x6a5a3a), hex(0x3a3a4a), hex(0x3a2a4a)], accent: hex(0xffd27a) },
+    // Le Néant: almost nothing; gold, pale violet and red bullets (pure white washed out in the bloom).
+    Palette { bullets: [hex(0xffc05a), hex(0xb898ff), hex(0xff4a5a)], gas: [hex(0x6a5a3a), hex(0x3a3a4a), hex(0x3a2a4a)], accent: hex(0xffd27a) },
 ];
 
 pub const HUD_LEN: usize = 48;
