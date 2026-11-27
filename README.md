@@ -14,7 +14,11 @@ export fn frame(dt: f64) {
 
 Ce programme devient un module WebAssembly de quelques centaines d'octets, compilé en quelques millisecondes par la page elle-même, et une balle qui tourne en changeant de couleur s'affiche.
 
+**[▶ Ouvrir le bac à sable en ligne](https://frault75.github.io/webassembly/)** : l'éditeur, les exemples et toutes les démos ci-dessous, sans rien installer.
+
 ## Démo : collision de galaxies
+
+**[▶ Essayer en ligne](https://frault75.github.io/webassembly/demo/galaxies.html)**
 
 [`demo/galaxies.html`](demo/galaxies.html) : deux galaxies spirales qui entrent en collision, et chaque étoile attire **toutes** les autres. Avec 16 384 étoiles, cela fait 268 millions de calculs de gravité par pas.
 
@@ -42,6 +46,8 @@ node demo/galaxies/build.mjs
 ```
 
 ## Démo : retouche photo avec IA locale
+
+**[▶ Essayer en ligne](https://frault75.github.io/webassembly/demo/retouche/)**
 
 [`demo/retouche/`](demo/retouche/) : un éditeur photo qui tourne entièrement sur l'appareil. Il n'y a ni serveur, ni compte, ni clé d'API, ni coût à l'usage, et aucune photo n'est envoyée.
 
@@ -72,6 +78,8 @@ cd demo/photo && npm install && node build.mjs
 
 ## Démo : votre photo en 3D
 
+**[▶ Essayer en ligne](https://frault75.github.io/webassembly/demo/relief/)**
+
 [`demo/relief/`](demo/relief/) : une IA estime la profondeur de chaque point d'une photo, puis la photo bouge en relief quand on penche le téléphone, qu'on glisse le doigt ou qu'on bouge la souris.
 
 - **L'IA** : Depth Anything V2 Small (licence Apache 2.0), dont j'ai réduit les poids à 8 bits (35 Mo au lieu de 99, pour une qualité visuellement identique). Elle tourne sur l'appareil grâce à ONNX Runtime Web en WebAssembly et estime la profondeur en 2 à 3 secondes.
@@ -81,6 +89,8 @@ cd demo/photo && npm install && node build.mjs
 Comme pour la retouche, il suffit de copier le dossier tel quel sur l'hébergement.
 
 ## Démo : Causette, une IA de conversation hors ligne
+
+**[▶ Essayer en ligne](https://frault75.github.io/webassembly/demo/causette/)**
 
 [`demo/causette/`](demo/causette/) : un petit ChatGPT qui tourne entièrement dans le navigateur. Il ne demande ni compte, ni clé, ni serveur, et une fois chargé il marche même en mode avion.
 
@@ -108,6 +118,8 @@ Causette rassemble aussi les autres démos d'IA, avec le bouton + :
 
 ## Démo : Causette voit, une IA qui regarde vos photos
 
+**[▶ Essayer en ligne](https://frault75.github.io/webassembly/demo/voit/)**
+
 [`demo/voit/`](demo/voit/) : on prend une photo (ou on en choisit une) et on pose des questions dessus : ce qu'il y a, ce qui est écrit, combien de personnes… Tout se passe sur l'appareil, la photo n'est envoyée nulle part.
 
 - **Le modèle** : LFM2.5-VL de Liquid AI (licence LFM Open License), en deux tailles : 450 millions de paramètres (environ 350 Mo, téléphone) ou 1,6 milliard (environ 1,3 Go, ordinateur). La page trouve les fichiers sur Hugging Face par leur niveau de compression (Q4_0 pour le modèle, Q8_0 pour la partie vision), avec la génération précédente (LFM2-VL) en secours.
@@ -116,6 +128,8 @@ Causette rassemble aussi les autres démos d'IA, avec le bouton + :
 - **Ce qui a été testé** : tout le circuit (recherche des fichiers, téléchargement, lecture hors ligne à la visite suivante, photo, questions enchaînées), en mode iPhone simulé, avec un mini-modèle de vision aux poids aléatoires fabriqué pour l'occasion. Le vrai modèle n'a pas pu être essayé depuis l'environnement de développement, qui n'a pas accès à Hugging Face.
 
 ## Démo : Causette lit, discutez avec un PDF
+
+**[▶ Essayer en ligne](https://frault75.github.io/webassembly/demo/lit/)**
 
 [`demo/lit/`](demo/lit/) : on donne un PDF (contrat, notice, cours, règlement…) et on lui pose des questions. L'IA répond à partir du document en citant les pages, et la page montre les passages lus, avec les mots de la question surlignés. Rien ne quitte l'appareil.
 
@@ -127,6 +141,8 @@ Causette rassemble aussi les autres démos d'IA, avec le bouton + :
 
 ## Démo : Causette code, une IA qui programme des jeux en Clair
 
+**[▶ Essayer en ligne](https://frault75.github.io/webassembly/demo/code/)**
+
 [`demo/code/`](demo/code/) : on décrit un petit jeu (« des balles qui rebondissent », « un vaisseau qui évite des astéroïdes »…). Une petite IA l'écrit en Clair, le compilateur lui renvoie chaque erreur avec la correction à faire, elle corrige, et le jeu tourne aussitôt en WebAssembly. On peut ensuite demander des modifications, ou retoucher le code à la main.
 
 - **La boucle** ([`demo/code/agent.js`](demo/code/agent.js)) : l'IA reçoit un aide-mémoire de Clair et un programme complet en exemple (environ 2 800 caractères en tout). Après chaque essai, les erreurs du compilateur, avec leur indice, lui sont renvoyées, jusqu'à 4 essais. C'est exactement l'usage pour lequel Clair a été conçu : des erreurs assez précises pour qu'une IA les corrige seule.
@@ -135,6 +151,8 @@ Causette rassemble aussi les autres démos d'IA, avec le bouton + :
 - **Ce qui a été testé** : la boucle de correction avec des réponses préparées (tests automatiques : l'erreur et sa correction exacte sont bien renvoyées, l'IA abandonne proprement après 4 essais) ; toute la page en mode iPhone simulé avec le mini-modèle de test, y compris les flèches tactiles et l'affichage des erreurs d'exécution. La qualité du code écrit par le vrai modèle n'a pas pu être mesurée ici : une petite IA réussit les jeux simples, moins les compliqués.
 
 ## Démo : traducteur hors ligne
+
+**[▶ Essayer en ligne](https://frault75.github.io/webassembly/demo/traducteur/)**
 
 [`demo/traducteur/`](demo/traducteur/) : un traducteur qui tourne entièrement sur l'appareil, pour le texte et les photos. Ni compte ni serveur : rien de ce qu'on écrit ou photographie n'est envoyé, et une fois chargé il marche en mode avion.
 
@@ -147,6 +165,8 @@ Causette rassemble aussi les autres démos d'IA, avec le bouton + :
 
 ## Démo : karaoké IA
 
+**[▶ Essayer en ligne](https://frault75.github.io/webassembly/demo/karaoke/)**
+
 [`demo/karaoke/`](demo/karaoke/) : choisissez une chanson, une IA sépare la voix de la musique directement sur l'appareil. Un curseur passe de la voix seule à la musique seule (le karaoké), et les deux pistes se téléchargent en WAV. Rien n'est envoyé sur Internet.
 
 - **L'IA** : SCNet (2024, licence MIT ; provenance et licences détaillées dans `demo/karaoke/LICENCES.txt`), 11 Mo en poids 8 bits. Elle tourne avec ONNX Runtime Web 1.18 en WebAssembly, dans sa version un seul cœur à mémoire ordinaire, la seule qu'accepte l'iPhone.
@@ -156,6 +176,8 @@ Causette rassemble aussi les autres démos d'IA, avec le bouton + :
 - **Réutilisable** : `demo/karaoke/separate.js` est un module sans DOM (`separate()`, `toWav()`, `release()`), utilisé aussi par Causette.
 
 ## Démo : Duel IA, bats l'IA avec ta caméra
+
+**[▶ Essayer en ligne](https://frault75.github.io/webassembly/demo/duel/)**
 
 [`demo/duel/`](demo/duel/) : des mini-jeux contre un avatar, l'écran coupé en deux (en haut l'avatar dans sa pièce, en bas ta caméra ; côte à côte en paysage). La reconnaissance d'images tourne sur l'appareil : rien n'est envoyé.
 
@@ -168,6 +190,8 @@ Causette rassemble aussi les autres démos d'IA, avec le bouton + :
 - **Ce qui a été testé** : chaque jeu dans Chromium en mode iPhone, avec des photos de test de Google en guise de caméra : les objets d'une planche de photos (chaise, ordinateur portable, ballon, guitare, montre) sont reconnus, le visage d'un portrait guide la raquette, la pose « bras en croix » d'une photo de yoga est reconnue (et aucune autre), les bouts des doigts d'une photo de main attrapent des étoiles. Pas encore sur un vrai iPhone.
 
 ## Démo : Le Donjon, un roguelite à jouer avec ton visage
+
+**[▶ Essayer en ligne](https://frault75.github.io/webassembly/demo/donjon/)**
 
 [`demo/donjon/`](demo/donjon/) : un donjon sous ta maison, différent à chaque descente. En haut la salle et son monstre, en bas ta caméra, devenue un miroir magique. Tout se joue sans toucher l'écran.
 
@@ -184,6 +208,8 @@ Causette rassemble aussi les autres démos d'IA, avec le bouton + :
 - **Ce qui a été testé** : des parties entières au clavier en mode test (`?test`), et avec les vrais modèles dans Chromium en mode iPhone, sur une fausse caméra (un visage qui se balance et des mains qui changent de geste) : la calibration au sourire, les choix au doigt, des sorts lancés au poing et à l'index, des coups esquivés de la tête. Des tests automatiques vérifient les cartes générées, le contenu et les règles des combats. Pas encore sur un vrai iPhone.
 
 ## Démo : Abysse, une plongée dans les grands fonds
+
+**[▶ Essayer en ligne](https://frault75.github.io/webassembly/demo/abysse/)**
 
 [`demo/abysse/`](demo/abysse/) : un mini-sous-marin quitte le navire L'Albatros et descend dans une grotte sous-marine de 4 000 m, différente à chaque plongée. Le monde, sa faune et ses courants sont simulés en Rust compilé en WebAssembly ; la musique aussi.
 
@@ -216,7 +242,9 @@ Un agent qui code travaille en boucle : il écrit, compile, lit les erreurs, cor
 
 ## Essayer
 
-Aucune dépendance, juste Node 18 ou plus récent.
+En ligne : **[https://frault75.github.io/webassembly/](https://frault75.github.io/webassembly/)**.
+
+Sur sa machine : aucune dépendance, juste Node 18 ou plus récent.
 
 ```bash
 npm run serve
