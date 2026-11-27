@@ -1,8 +1,9 @@
 name: Deploy to GitHub Pages
 
-# GitHub Pages needs a public repository on the free plan: this one is private now, so
-# publishing only runs by hand (it will fail until the site has another home).
+# The demos on GitHub Pages (free for a public repository): published on every push to main, or by hand.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:

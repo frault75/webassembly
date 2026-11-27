@@ -183,10 +183,6 @@ Causette rassemble aussi les autres démos d'IA, avec le bouton + :
 - **Les IA** : MediaPipe de Google (Apache 2.0) en WebAssembly 32 bits : le visage et ses expressions (Face Landmarker, 3,8 Mo) et les gestes des mains (Gesture Recognizer, 8,4 Mo), plus la détection d'objets de Duel IA pour les énigmes. Rien n'est envoyé.
 - **Ce qui a été testé** : des parties entières au clavier en mode test (`?test`), et avec les vrais modèles dans Chromium en mode iPhone, sur une fausse caméra (un visage qui se balance et des mains qui changent de geste) : la calibration au sourire, les choix au doigt, des sorts lancés au poing et à l'index, des coups esquivés de la tête. Des tests automatiques vérifient les cartes générées, le contenu et les règles des combats. Pas encore sur un vrai iPhone.
 
-## Nébula a déménagé
-
-Le shoot'em up Nébula vit maintenant dans son propre dépôt privé, [`frault75/nebula`](https://github.com/frault75/nebula), et se joue sur https://nebula.fabien-rault-dev.workers.dev.
-
 ## Démo : Abysse, une plongée dans les grands fonds
 
 [`demo/abysse/`](demo/abysse/) : un mini-sous-marin quitte le navire L'Albatros et descend dans une grotte sous-marine de 4 000 m, différente à chaque plongée. Le monde, sa faune et ses courants sont simulés en Rust compilé en WebAssembly ; la musique aussi.
